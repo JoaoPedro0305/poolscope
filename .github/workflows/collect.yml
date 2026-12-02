@@ -1,11 +1,13 @@
 name: collect
 
 # Coleta periódica de pools Solana (CoinGecko on-chain API -> Postgres).
-# O GitHub pode atrasar execuções agendadas em alguns minutos; a metodologia
-# tolera isso (janelas de ±10% em torno de cada horizonte).
+# Disparo principal: pg_cron no Supabase chama workflow_dispatch a cada 10 min
+# (db/migrations/0007_scheduler.sql). O schedule abaixo é só reserva: o cron do
+# GitHub atrasa ou pula execuções em repositórios novos. A metodologia tolera
+# atrasos (janelas de ±10% em torno de cada horizonte).
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "7,37 * * * *"
   workflow_dispatch:
     inputs:
       lookback_hours:

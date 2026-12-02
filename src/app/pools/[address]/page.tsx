@@ -25,7 +25,13 @@ type Params = { params: Promise<{ address: string }> };
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { address } = await params;
   const d = await getPoolDetail(address);
-  return { title: d?.pool.name ?? "Pool" };
+  const title = d?.pool.name ?? "Pool";
+  const image = `/api/og/pool/${address}`;
+  return {
+    title,
+    openGraph: { title: `${title} · PoolScope`, images: [{ url: image, width: 1200, height: 630 }] },
+    twitter: { card: "summary_large_image", title: `${title} · PoolScope`, images: [image] },
+  };
 }
 
 const REASON_TEXT: Record<Reason, string> = {

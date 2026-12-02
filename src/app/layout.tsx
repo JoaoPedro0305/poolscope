@@ -8,6 +8,7 @@ const plexSans = IBM_Plex_Sans({ variable: "--font-plex-sans", subsets: ["latin"
 const plexMono = IBM_Plex_Mono({ variable: "--font-plex-mono", subsets: ["latin"], weight: ["400", "500"] });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://poolscope-eosin.vercel.app"),
   title: { default: "PoolScope", template: "%s · PoolScope" },
   description:
     "Liquidity survival and decay for new Solana pools, measured from first observation with verifiable (quote-side) liquidity. Data: CoinGecko API.",

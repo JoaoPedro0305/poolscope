@@ -50,6 +50,7 @@ const TOC = [
   ["cadence", "How often pools are read"],
   ["indicators", "Indicators"],
   ["states", "States and survival"],
+  ["pulls", "Liquidity pulls"],
   ["backfill", "Why there is no backfill"],
   ["labels", "Pool Health Analysis"],
   ["api", "How the CoinGecko API is used"],
@@ -128,7 +129,7 @@ export default function DocsPage() {
                 ["Liquidity change (window W)", "(Lₜ − Lₜ₋W) ÷ Lₜ₋W × 100", "base is 0; no reading within 10% of W from t − W; latest reading older than 4 h"],
                 ["Liquidity retention", "Lₜ ÷ L at first observation × 100", "initial value missing or 0"],
                 ["Liquidity decay (7 days)", "least-squares slope b of ln(L) on time in days, reported as (eᵇ − 1) × 100 % per day, with r² and point count", "fewer than 3 readings with L > 0, or readings spanning under 25% of the window"],
-                ["Volume / liquidity", "24h volume ÷ quote-side USD", "quote side is 0 or missing"],
+                ["Volume / liquidity", "24h volume ÷ quote-side USD", "quote side under $250 (a drained pool would divide by cents) or missing"],
                 ["Age", "now − pool_created_at", "creation date missing or in the future"],
               ]}
             />
@@ -155,6 +156,27 @@ export default function DocsPage() {
               <strong className="text-ink">Survival(h) = Active ÷ (cohort − Unknown − Not reached − Migrated)</strong>, shown with a 95% Wilson
               interval and the counts behind it. Migrated pools leave the denominator because their liquidity moved rather than vanished. Cohorts only
               include pools first observed within 6 hours of creation.
+            </p>
+          </Section>
+
+          <Section id="pulls" title="Liquidity pulls">
+            <p>
+              When a pool&apos;s quote side falls by half between two readings (from at least $1k), or becomes residual, PoolScope reads its{" "}
+              <C>liquidity_events</C>. Every drained pool is then labeled:
+            </p>
+            <T
+              head={["Cause", "Rule"]}
+              rows={[
+                ["LP removal", "remove events add up to at least 50% of the pool's initial quote balance"],
+                ["Sell-off", "events were checked after the drop and show no withdrawal of that size"],
+                ["Undetermined", "the DEX has no events in the API, or they have not been checked yet"],
+              ]}
+            />
+            <p>
+              The time to a pull is estimated with <strong className="text-ink">Kaplan–Meier with delayed entry</strong>. A pool enters the risk set
+              only from its first observation (it could not have been seen pulled before that), its event is the first remove after that point, and
+              pools not pulled yet are censored at their latest reading. This lets pools of every age share one curve without counting young pools as
+              survivors. Intervals use Greenwood&apos;s variance on the log-log scale.
             </p>
           </Section>
 

@@ -155,6 +155,29 @@ export default async function PoolPage({ params }: Params) {
               </li>
             ))}
           </ul>
+          {pool.state_now === "DRAINED" && (
+            <div className="mt-4 rounded-md border border-line-strong bg-surface-2 px-3 py-2.5 text-sm">
+              <div className="font-medium text-ink">
+                {pool.drain_cause === "lp_removal"
+                  ? "Drained by the liquidity provider"
+                  : pool.drain_cause === "sell_off"
+                    ? "Drained by selling"
+                    : "Drain cause not determined"}
+              </div>
+              <div className="mt-0.5 text-xs leading-relaxed text-ink-2">
+                {pool.drain_cause === "lp_removal" && (
+                  <>
+                    {fmtNum(num(pool.remove_count))} remove event{Number(pool.remove_count) === 1 ? "" : "s"} took out {fmtNum(num(pool.removed_quote), 2)} {quoteSym}
+                    {pool.initial_quote_balance ? ` (it opened with ${fmtNum(num(pool.initial_quote_balance), 2)})` : ""}. First removal{" "}
+                    {fmtAge(num(pool.minutes_to_first_remove) !== null ? Number(pool.minutes_to_first_remove) / 60 : null)} after creation, at{" "}
+                    {fmtDateTime(pool.first_remove_at)}.
+                  </>
+                )}
+                {pool.drain_cause === "sell_off" && "Liquidity events were checked after the drop and show no provider withdrawal of that size."}
+                {pool.drain_cause === "undetermined" && "This DEX has no liquidity events in the API, or they have not been checked yet."}
+              </div>
+            </div>
+          )}
           <h3 className="mt-6 mb-2 text-xs text-muted">Change in quote-side balance ({quoteSym})</h3>
           <table className="w-full text-sm">
             <tbody>

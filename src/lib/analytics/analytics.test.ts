@@ -136,8 +136,12 @@ describe("calculateVolumeLiquidityRatio", () => {
   it("divide volume pela liquidez verificável", () => {
     expect(calculateVolumeLiquidityRatio(50_000, 25_000)).toEqual({ ok: true, value: 2 });
   });
-  it("trata liquidez zero e dados ausentes", () => {
+  it("trata liquidez zero, residual e dados ausentes", () => {
     expectFail(calculateVolumeLiquidityRatio(100, 0), "zero_base");
+    // caso real: pool drenado a centavos produzia 4,7 × 10¹⁴×
+    expectFail(calculateVolumeLiquidityRatio(5_000_000, 0.01), "zero_base");
+    expectFail(calculateVolumeLiquidityRatio(5_000, 249), "zero_base");
+    expect(calculateVolumeLiquidityRatio(500, 250)).toEqual({ ok: true, value: 2 });
     expectFail(calculateVolumeLiquidityRatio(null, 100), "missing");
     expectFail(calculateVolumeLiquidityRatio(-5, 100), "invalid");
   });

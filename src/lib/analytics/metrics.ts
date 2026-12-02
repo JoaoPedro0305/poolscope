@@ -144,14 +144,19 @@ export function calculateLiquidityDecay(
   });
 }
 
+/** Abaixo disso a liquidez é residual (mesmo limite do estado DRAINED) e a razão perde sentido. */
+export const MIN_LIQUIDITY_FOR_RATIO_USD = 250;
+
 /**
  * Volume 24 h ÷ liquidez verificável (lado da cotação, USD).
  * Mede giro por dólar de liquidez real. Alto não significa manipulação nem risco.
+ * Com liquidez residual (< US$ 250) a divisão explode (ex.: 4,7 × 10¹⁴ num pool
+ * drenado a centavos) e não é calculada.
  */
 export function calculateVolumeLiquidityRatio(volumeH24Usd: number | null, quoteLiquidityUsd: number | null): Result<number> {
   if (volumeH24Usd === null || quoteLiquidityUsd === null) return fail("missing");
   if (!finite(volumeH24Usd) || !finite(quoteLiquidityUsd) || volumeH24Usd < 0 || quoteLiquidityUsd < 0) return fail("invalid");
-  if (quoteLiquidityUsd === 0) return fail("zero_base");
+  if (quoteLiquidityUsd < MIN_LIQUIDITY_FOR_RATIO_USD) return fail("zero_base", "liquidez residual");
   return ok(volumeH24Usd / quoteLiquidityUsd);
 }
 

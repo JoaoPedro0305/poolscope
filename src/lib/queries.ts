@@ -104,7 +104,7 @@ export async function getOverview(): Promise<Overview> {
   const scatter = await sql`
     select m.pool_address as address, p.name, m.quote_liquidity_usd as liquidity, m.volume_h24_usd as volume
     from pool_metrics m join pools p on p.address = m.pool_address
-    where p.universe <> 'curve_sample' and m.quote_liquidity_usd > 0 and m.volume_h24_usd > 0
+    where p.universe <> 'curve_sample' and m.quote_liquidity_usd >= 250 and m.volume_h24_usd > 0
     order by m.quote_liquidity_usd desc limit 1500`;
 
   const intake = await sql`
@@ -141,6 +141,72 @@ export async function getOverview(): Promise<Overview> {
       imbalanced: i.imbalanced,
       quoteNotAllowed: i.quote_not_allowed,
     })),
+  };
+}
+
+// ---------------------------------------------------------------- Liquidity pulls
+
+export interface DrainStats {
+  tracked: number;
+  drained: number;
+  byCause: { lp_removal: number; sell_off: number; undetermined: number };
+  byDex: { dex: string; pools: number; pulled: number; medianMinutesToPull: number | null }[];
+  /** Uma observação por pool para o Kaplan–Meier (minutos desde a criação). */
+  observations: { entry: number; exit: number; event: boolean }[];
+}
+
+export async function getDrainStats(): Promise<DrainStats> {
+  const sql = getDb();
+  const rows = await sql`
+    select p.dex_id,
+           m.state_now,
+           m.drain_cause,
+           extract(epoch from (p.first_seen_at - p.pool_created_at)) / 60 as entry_min,
+           extract(epoch from (m.latest_observed_at - p.pool_created_at)) / 60 as last_min,
+           (select extract(epoch from (min(le.block_timestamp) - p.pool_created_at)) / 60
+              from liquidity_events le
+             where le.pool_address = p.address and le.kind = 'remove' and le.block_timestamp >= p.first_seen_at) as pull_min
+    from pools p join pool_metrics m on m.pool_address = p.address
+    where p.universe = 'amm' and p.excluded_reason is null and p.pool_created_at is not null and m.latest_observed_at is not null`;
+
+  const byCause = { lp_removal: 0, sell_off: 0, undetermined: 0 };
+  const dexAgg = new Map<string, { pools: number; pulled: number; minutes: number[] }>();
+  const observations: DrainStats["observations"] = [];
+  let drained = 0;
+  for (const r of rows) {
+    const cause = r.drain_cause as keyof typeof byCause | null;
+    if (r.state_now === "DRAINED") {
+      drained++;
+      if (cause && cause in byCause) byCause[cause]++;
+    }
+    const entry = Math.max(0, Number(r.entry_min));
+    const pull = r.pull_min === null ? null : Number(r.pull_min);
+    const pulled = cause === "lp_removal" && pull !== null && pull > entry;
+    const exit = pulled ? pull! : Number(r.last_min);
+    if (exit > entry) observations.push({ entry, exit, event: pulled });
+
+    const d = dexAgg.get(r.dex_id) ?? { pools: 0, pulled: 0, minutes: [] };
+    d.pools++;
+    if (cause === "lp_removal") {
+      d.pulled++;
+      if (pull !== null) d.minutes.push(pull);
+    }
+    dexAgg.set(r.dex_id, d);
+  }
+  const median = (xs: number[]) => {
+    if (!xs.length) return null;
+    const s = [...xs].sort((a, b) => a - b);
+    const m = Math.floor(s.length / 2);
+    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+  };
+  return {
+    tracked: rows.length,
+    drained,
+    byCause,
+    byDex: [...dexAgg.entries()]
+      .map(([dex, d]) => ({ dex, pools: d.pools, pulled: d.pulled, medianMinutesToPull: median(d.minutes) }))
+      .sort((a, b) => b.pools - a.pools),
+    observations,
   };
 }
 
@@ -407,7 +473,8 @@ export async function getPoolDetail(address: string) {
     select p.*, bt.symbol as base_symbol, bt.name as base_name, bt.coingecko_coin_id as base_cg_id,
            qt.symbol as quote_symbol, qt.name as quote_name,
            m.state_now, m.state_24h, m.state_7d, m.state_30d, m.retention_24h_pct, m.retention_7d_pct, m.retention_30d_pct,
-           m.entry_lag_hours, m.computed_at
+           m.entry_lag_hours, m.computed_at,
+           m.drain_cause, m.first_remove_at, m.removed_quote, m.minutes_to_first_remove, m.remove_count
     from pools p
     left join tokens bt on bt.address = p.base_token_address
     left join tokens qt on qt.address = p.quote_token_address

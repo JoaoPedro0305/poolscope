@@ -2,12 +2,13 @@ import Link from "next/link";
 import { BucketBars, LiqVolScatter, StackedBars } from "@/components/charts";
 import { Empty, PageHeader, Panel, SourceLine, Stat, STATE_META, STATE_ORDER, UpdatedNote } from "@/components/ui";
 import { fmtNum, fmtUsd } from "@/lib/format";
-import { getOverview, getRunInfo } from "@/lib/queries";
+import { PullsPanel } from "@/components/pulls-panel";
+import { getDrainStats, getOverview, getRunInfo } from "@/lib/queries";
 
 export const revalidate = 600;
 
 export default async function OverviewPage() {
-  const [o, run] = await Promise.all([getOverview(), getRunInfo()]);
+  const [o, run, drains] = await Promise.all([getOverview(), getRunInfo(), getDrainStats()]);
   const tracked = o.ammPools + o.migratedPools;
   const stateTotal = STATE_ORDER.reduce((a, s) => a + (o.states[s] ?? 0), 0);
   const intakeTotals = o.intake.reduce(
@@ -31,11 +32,15 @@ export default async function OverviewPage() {
       <dl className="grid grid-cols-2 gap-x-6 gap-y-6 rounded-lg border border-line bg-surface px-4 py-5 sm:px-5 md:grid-cols-3 lg:grid-cols-6">
         <Stat label="Pools tracked" value={fmtNum(tracked)} note={`${fmtNum(o.curvePools)} launchpad curves sampled`} />
         <Stat label="Verifiable liquidity" value={fmtUsd(o.verifiableLiquidityUsd)} note="quote side, latest reading" />
-        <Stat label="24h volume" value={fmtUsd(o.volumeH24Usd)} note="tracked pools" />
+        <Stat label="Reported 24h volume" value={fmtUsd(o.volumeH24Usd)} note="as the API reports it, wash trading included" />
         <Stat label="Liquidity up >10%" value={fmtNum(o.growing)} note="vs ~24h earlier" />
         <Stat label="Liquidity down >10%" value={fmtNum(o.declining)} note={`${fmtNum(o.noChange24h)} without 24h history yet`} />
         <Stat label="Fast decay" value={fmtNum(o.highDecay)} note="≤ −20%/day over 7d, r² ≥ 0.5" />
       </dl>
+
+      <div className="mt-6">
+        <PullsPanel stats={drains} />
+      </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-5">
         <Panel

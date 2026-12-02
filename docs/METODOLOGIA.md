@@ -51,7 +51,7 @@ alguns minutos; por isso toda comparação usa uma tolerância (seção 5).
 | Liquidity Change (janela J) | (L_t − L_{t−J}) / L_{t−J} × 100 | base 0, falta observação perto de t−J, última observação com mais de 4 h |
 | Liquidity Retention | L_t / L_inicial × 100 | inicial ausente ou 0 |
 | Liquidity Decay (janela J) | regressão de ln(L) no tempo → (e^b − 1) × 100 % por dia; acompanha r² e nº de pontos | < 3 pontos com L > 0 ou pontos cobrindo < 25% da janela |
-| Volume/Liquidity Ratio | volume 24 h ÷ lado da cotação em USD | lado da cotação 0 ou ausente |
+| Volume/Liquidity Ratio | volume 24 h ÷ lado da cotação em USD | lado da cotação < US$ 250 (residual) ou ausente |
 | Idade | agora − `pool_created_at` | data ausente ou no futuro |
 
 L = saldo da cotação em unidades, salvo indicação em contrário. Toda variação percentual mostrada vem com
@@ -104,9 +104,30 @@ não o depósito de criação nem as trocas, que também movem o saldo do pool.
 ### 5.2 Causa da drenagem
 
 Quando o lado da cotação de um pool cai ≥ 50% entre duas observações (partindo de ≥ US$ 1 mil) ou
-fica residual, o coletor busca `liquidity_events` do pool. Uma retirada (`remove`) de tamanho comparável
-à queda indica liquidez retirada pelo provedor. Sem retirada, a queda veio de vendas. Algumas DEXs não
-têm eventos rastreados pela API (ex. orca); nesses casos a causa fica "não determinada".
+fica residual, o coletor busca `liquidity_events` do pool (e, a cada rodada, os drenados ainda não
+consultados). Cada pool DRAINED recebe uma causa (`refresh_drain_metrics()`):
+
+| Causa | Regra |
+|---|---|
+| `lp_removal` | eventos `remove` somam ≥ 50% do saldo inicial da cotação |
+| `sell_off` | eventos consultados depois da queda, sem retirada desse tamanho |
+| `undetermined` | DEX sem eventos na API (ex. orca) ou eventos ainda não consultados |
+
+### 5.3 Tempo até a retirada (Kaplan–Meier com entrada atrasada)
+
+Pools têm idades diferentes e entram no acompanhamento em momentos diferentes. Um percentual simples
+trataria pools jovens como sobreviventes. Por isso o tempo até a retirada é estimado por Kaplan–Meier:
+
+- entrada: idade do pool na primeira observação (antes disso ele não podia ser visto sendo esvaziado);
+- evento: primeira retirada (`remove`) após a primeira observação, em pools com causa `lp_removal`;
+- censura: última leitura dos demais pools.
+
+S(t) = Π (1 − dᵢ/nᵢ), com nᵢ = pools com entrada < tᵢ ≤ saída. Intervalo de 95% por Greenwood em escala
+log-log. Código e testes em `src/lib/analytics/kaplan-meier.ts`.
+
+Achado de 02/12/2026 (834 pools AMM): 616 drenados, 581 deles por retirada do provedor; mediana de
+35 min até a retirada na PumpSwap e 8 min na Meteora DAMM v2; só 18% (IC 15–22%) seguiam sem retirada
+1 hora após a criação.
 
 ## 6. Classificação (Pool Health Analysis)
 

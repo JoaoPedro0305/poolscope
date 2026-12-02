@@ -163,6 +163,7 @@ export async function getDrainStats(): Promise<DrainStats> {
            m.drain_cause,
            extract(epoch from (p.first_seen_at - p.pool_created_at)) / 60 as entry_min,
            extract(epoch from (m.latest_observed_at - p.pool_created_at)) / 60 as last_min,
+           m.minutes_to_first_remove as first_pull_min,
            (select extract(epoch from (min(le.block_timestamp) - p.pool_created_at)) / 60
               from liquidity_events le
              where le.pool_address = p.address and le.kind = 'remove' and le.block_timestamp >= p.first_seen_at) as pull_min
@@ -189,7 +190,9 @@ export async function getDrainStats(): Promise<DrainStats> {
     d.pools++;
     if (cause === "lp_removal") {
       d.pulled++;
-      if (pull !== null) d.minutes.push(pull);
+      // Mediana: primeira retirada real desde a criação. (O Kaplan–Meier acima usa só
+      // retiradas após a primeira observação, por causa da entrada atrasada.)
+      if (r.first_pull_min !== null) d.minutes.push(Number(r.first_pull_min));
     }
     dexAgg.set(r.dex_id, d);
   }

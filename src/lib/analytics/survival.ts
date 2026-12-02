@@ -24,42 +24,42 @@ export interface StateAt {
 /** Estado do pool no instante `at`, a partir do snapshot mais próximo dentro da tolerância. */
 export function classifyPoolStateAt(pool: PoolMeta, snapshots: Snapshot[], at: Date, toleranceMs: number): StateAt {
   if (pool.launchpadCompleted && pool.launchpadCompletedAt && pool.launchpadCompletedAt <= at) {
-    return { state: "MIGRATED", evidence: `curva concluída em ${pool.launchpadCompletedAt.toISOString()}`, snapshot: null, retentionPct: null };
+    return { state: "MIGRATED", evidence: `launchpad curve completed at ${pool.launchpadCompletedAt.toISOString()}`, snapshot: null, retentionPct: null };
   }
   if (pool.unavailableAt && pool.unavailableAt <= at) {
-    return { state: "UNAVAILABLE", evidence: "ausente do pools/multi e 404 no endpoint individual", snapshot: null, retentionPct: null };
+    return { state: "UNAVAILABLE", evidence: "missing from batch reads and 404 from the single-pool endpoint", snapshot: null, retentionPct: null };
   }
   const s = findSnapshotNear(snapshots, at, toleranceMs);
-  if (!s) return { state: "UNKNOWN", evidence: "sem observação dentro da tolerância", snapshot: null, retentionPct: null };
+  if (!s) return { state: "UNKNOWN", evidence: "no reading within the tolerance window", snapshot: null, retentionPct: null };
 
   const retention = calculateLiquidityRetention(s.quoteBalance, pool.initialQuoteBalance);
   const retentionPct = retention.ok ? retention.value : null;
   if (s.quoteLiquidityUsd !== null && s.quoteLiquidityUsd < DRAINED_ABS_USD) {
-    return { state: "DRAINED", evidence: `lado da cotação US$ ${s.quoteLiquidityUsd.toFixed(0)} < US$ ${DRAINED_ABS_USD}`, snapshot: s, retentionPct };
+    return { state: "DRAINED", evidence: `quote side $${s.quoteLiquidityUsd.toFixed(0)} < $${DRAINED_ABS_USD}`, snapshot: s, retentionPct };
   }
   if (retentionPct !== null && retentionPct < DRAINED_RETENTION_PCT) {
-    return { state: "DRAINED", evidence: `retenção do saldo da cotação ${retentionPct.toFixed(1)}% < ${DRAINED_RETENTION_PCT}%`, snapshot: s, retentionPct };
+    return { state: "DRAINED", evidence: `quote balance kept ${retentionPct.toFixed(1)}% < ${DRAINED_RETENTION_PCT}%`, snapshot: s, retentionPct };
   }
   if (s.quoteLiquidityUsd === null && s.quoteBalance === null) {
-    return { state: "UNKNOWN", evidence: "observação sem composição do pool", snapshot: s, retentionPct };
+    return { state: "UNKNOWN", evidence: "reading without pool composition", snapshot: s, retentionPct };
   }
   const txs = (s.buysH24 ?? 0) + (s.sellsH24 ?? 0);
   if (s.buysH24 === null && s.sellsH24 === null) {
-    return { state: "UNKNOWN", evidence: "observação sem contagem de transações", snapshot: s, retentionPct };
+    return { state: "UNKNOWN", evidence: "reading without trade counts", snapshot: s, retentionPct };
   }
-  if (txs === 0) return { state: "DORMANT", evidence: "liquidez presente, 0 transações em 24 h", snapshot: s, retentionPct };
-  return { state: "ACTIVE", evidence: `${txs} transações em 24 h`, snapshot: s, retentionPct };
+  if (txs === 0) return { state: "DORMANT", evidence: "liquidity present, 0 trades in 24h", snapshot: s, retentionPct };
+  return { state: "ACTIVE", evidence: `${txs} trades in 24h`, snapshot: s, retentionPct };
 }
 
 export type HorizonState = StateAt | { state: "NOT_REACHED"; evidence: string; snapshot: null; retentionPct: null };
 
 /** Estado no horizonte (criação + h). Se o horizonte ainda não chegou, NOT_REACHED. */
 export function stateAtHorizon(pool: PoolMeta, snapshots: Snapshot[], horizonMs: number, now: Date): HorizonState {
-  if (!pool.poolCreatedAt) return { state: "UNKNOWN", evidence: "data de criação ausente", snapshot: null, retentionPct: null };
+  if (!pool.poolCreatedAt) return { state: "UNKNOWN", evidence: "creation date missing", snapshot: null, retentionPct: null };
   const target = new Date(pool.poolCreatedAt.getTime() + horizonMs);
   const tol = toleranceFor(horizonMs);
   if (target > now) {
-    return { state: "NOT_REACHED", evidence: "horizonte no futuro", snapshot: null, retentionPct: null };
+    return { state: "NOT_REACHED", evidence: "horizon is in the future", snapshot: null, retentionPct: null };
   }
   return classifyPoolStateAt(pool, snapshots, target, tol);
 }

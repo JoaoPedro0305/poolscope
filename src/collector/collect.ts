@@ -7,7 +7,14 @@
  */
 import type postgres from "postgres";
 import { CoinGeckoError, chunk, type CallRecord, type OnchainApi } from "@/lib/coingecko";
-import { endpointTemplate, normalizeLiquidityEvent, normalizePool, type NormalizedPool } from "@/lib/normalize";
+import {
+  endpointTemplate,
+  normalizeIncludedTokens,
+  normalizeLiquidityEvent,
+  normalizePool,
+  type NormalizedPool,
+  type NormalizedToken,
+} from "@/lib/normalize";
 import {
   AMM_DEXES,
   AMM_MIN_RESERVE_USD,
@@ -39,6 +46,32 @@ interface RunState {
   poolsSeen: number;
   poolsNew: number;
   entryVerdicts?: Record<string, number>;
+  /** Tokens vindos do bloco `included` das respostas (símbolo, nome, decimais). */
+  tokens: Map<string, NormalizedToken>;
+}
+
+function collectTokens(run: RunState, included: Parameters<typeof normalizeIncludedTokens>[0]) {
+  for (const t of normalizeIncludedTokens(included)) run.tokens.set(t.address, t);
+}
+
+async function upsertTokenDetails(sql: postgres.Sql, tokens: NormalizedToken[]) {
+  for (const b of chunk(tokens, 500)) {
+    const rows = b.map((t) => ({
+      address: t.address,
+      symbol: t.symbol,
+      name: t.name,
+      decimals: t.decimals,
+      coingecko_coin_id: t.coingeckoCoinId,
+    }));
+    await sql`
+      insert into tokens ${sql(rows)}
+      on conflict (address) do update set
+        symbol = coalesce(excluded.symbol, tokens.symbol),
+        name = coalesce(excluded.name, tokens.name),
+        decimals = coalesce(excluded.decimals, tokens.decimals),
+        coingecko_coin_id = coalesce(excluded.coingecko_coin_id, tokens.coingecko_coin_id),
+        updated_at = now()`;
+  }
 }
 
 const isPool = (p: NormalizedPool | null): p is NormalizedPool => !!p;
@@ -80,8 +113,10 @@ async function fetchMulti(api: OnchainApi, addresses: string[], run: RunState): 
   for (const group of chunk(chunk(addresses, 50), 5)) {
     const results = await Promise.allSettled(group.map((b) => api.poolsMulti(b)));
     results.forEach((r) => {
-      if (r.status === "fulfilled") out.push(...r.value.data.map(normalizePool).filter(isPool));
-      else run.errors.push(`multi: ${String(r.reason).slice(0, 200)}`);
+      if (r.status === "fulfilled") {
+        out.push(...r.value.data.map(normalizePool).filter(isPool));
+        collectTokens(run, r.value.included);
+      } else run.errors.push(`multi: ${String(r.reason).slice(0, 200)}`);
     });
   }
   return out;
@@ -279,8 +314,10 @@ async function snapshots(sql: postgres.Sql, api: OnchainApi, run: RunState, opts
   for (const group of chunk(chunk(due.map((d) => d.address), 50), 5)) {
     const results = await Promise.allSettled(group.map((b) => api.poolsMulti(b)));
     results.forEach((r, i) => {
-      if (r.status === "fulfilled") returned.push(...r.value.data.map(normalizePool).filter(isPool));
-      else {
+      if (r.status === "fulfilled") {
+        returned.push(...r.value.data.map(normalizePool).filter(isPool));
+        collectTokens(run, r.value.included);
+      } else {
         run.errors.push(`multi: ${String(r.reason).slice(0, 200)}`);
         for (const a of group[i]) byAddr.delete(a);
       }
@@ -433,7 +470,7 @@ export async function collectOnce(
   }
 
   const [{ id }] = await sql<{ id: number }[]>`insert into collection_runs (kind) values ('collect') returning id`;
-  const run: RunState = { id: Number(id), calls: [], errors: [], poolsSeen: 0, poolsNew: 0 };
+  const run: RunState = { id: Number(id), calls: [], errors: [], poolsSeen: 0, poolsNew: 0, tokens: new Map() };
   const api = makeApi((r) => run.calls.push(r));
   const now = new Date();
 
@@ -466,11 +503,23 @@ export async function collectOnce(
     }));
   for (const b of chunk(apiRows, 500)) await sql`insert into api_calls ${sql(b)}`;
 
+  try {
+    if (run.tokens.size) await upsertTokenDetails(sql, [...run.tokens.values()]);
+  } catch (e) {
+    run.errors.push(`tokens: ${e instanceof Error ? e.message.slice(0, 200) : String(e)}`);
+  }
+
   let pruned: number | null = null;
   try {
     pruned = await prune(sql, opts.log);
   } catch (e) {
     run.errors.push(`poda: ${e instanceof Error ? e.message.slice(0, 200) : String(e)}`);
+  }
+  try {
+    const [{ refresh_pool_metrics: n }] = await sql<{ refresh_pool_metrics: number }[]>`select refresh_pool_metrics()`;
+    opts.log(`métricas: ${n} pools atualizados`);
+  } catch (e) {
+    run.errors.push(`métricas: ${e instanceof Error ? e.message.slice(0, 200) : String(e)}`);
   }
   const [{ bytes }] = await sql<{ bytes: string }[]>`select pg_database_size(current_database()) as bytes`;
 

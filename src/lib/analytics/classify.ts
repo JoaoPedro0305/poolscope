@@ -39,40 +39,54 @@ export const THRESHOLDS = {
 
 const pct = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`;
 
-export function classifyPoolActivity(snapshots: Snapshot[], now: Date): LabelWithEvidence[] {
+/** Métricas já calculadas (no TS ou na tabela pool_metrics). null = não calculável. */
+export interface ActivityMetrics {
+  change24hPct: number | null;
+  decay7d: { percentPerDay: number; r2: number; points: number } | null;
+  vlr: number | null;
+  txsH24: number | null;
+}
+
+/** Fonte única dos rótulos: usada pela página do pool e pelas listas. */
+export function labelsFromMetrics(m: ActivityMetrics): LabelWithEvidence[] {
   const labels: LabelWithEvidence[] = [];
-  const latest = latestSnapshot(snapshots);
-  if (!latest) return [{ label: "INSUFFICIENT_DATA", evidence: "nenhuma observação coletada" }];
-
-  const change = calculateLiquidityChangeOverWindow(snapshots, WINDOWS.h24, now);
-  if (change.ok) {
-    const c = change.value.percent;
-    if (Math.abs(c) <= THRESHOLDS.stableBandPct) labels.push({ label: "STABLE_LIQUIDITY", evidence: `saldo da cotação ${pct(c)} em 24 h` });
-    else if (c > THRESHOLDS.growingPct) labels.push({ label: "GROWING_LIQUIDITY", evidence: `saldo da cotação ${pct(c)} em 24 h` });
-    else labels.push({ label: "DECLINING_LIQUIDITY", evidence: `saldo da cotação ${pct(c)} em 24 h` });
+  if (m.change24hPct !== null) {
+    const c = m.change24hPct;
+    const evidence = `quote balance ${pct(c)} over 24h`;
+    if (Math.abs(c) <= THRESHOLDS.stableBandPct) labels.push({ label: "STABLE_LIQUIDITY", evidence });
+    else if (c > THRESHOLDS.growingPct) labels.push({ label: "GROWING_LIQUIDITY", evidence });
+    else labels.push({ label: "DECLINING_LIQUIDITY", evidence });
   }
-
-  const decay = calculateLiquidityDecay(snapshots, WINDOWS.d7, now);
-  if (decay.ok && decay.value.percentPerDay <= THRESHOLDS.highDecayPerDayPct && decay.value.r2 >= THRESHOLDS.highDecayMinR2) {
+  if (m.decay7d && m.decay7d.percentPerDay <= THRESHOLDS.highDecayPerDayPct && m.decay7d.r2 >= THRESHOLDS.highDecayMinR2) {
     labels.push({
       label: "HIGH_LIQUIDITY_DECAY",
-      evidence: `${pct(decay.value.percentPerDay)}/dia na janela de 7 d (${decay.value.points} pontos, r² ${decay.value.r2.toFixed(2)})`,
+      evidence: `${pct(m.decay7d.percentPerDay)}/day over 7 days (${m.decay7d.points} readings, r² ${m.decay7d.r2.toFixed(2)})`,
     });
   }
-
-  const vlr = calculateVolumeLiquidityRatio(latest.volumeH24Usd, latest.quoteLiquidityUsd);
-  if (vlr.ok && vlr.value >= THRESHOLDS.highActivityVlr) {
-    labels.push({ label: "HIGH_ACTIVITY", evidence: `volume 24 h = ${vlr.value.toFixed(1)}× a liquidez verificável` });
+  if (m.vlr !== null && m.vlr >= THRESHOLDS.highActivityVlr) {
+    labels.push({ label: "HIGH_ACTIVITY", evidence: `24h volume is ${m.vlr.toFixed(1)}× verifiable liquidity` });
   }
-  if (latest.buysH24 !== null && latest.sellsH24 !== null) {
-    const txs = latest.buysH24 + latest.sellsH24;
-    if (txs < THRESHOLDS.lowActivityTxs) labels.push({ label: "LOW_ACTIVITY", evidence: `${txs} transações em 24 h` });
+  if (m.txsH24 !== null && m.txsH24 < THRESHOLDS.lowActivityTxs) {
+    labels.push({ label: "LOW_ACTIVITY", evidence: `${m.txsH24} trades in 24h` });
   }
-
-  if (!change.ok && !decay.ok) {
-    labels.push({ label: "INSUFFICIENT_DATA", evidence: "histórico insuficiente para medir variação de 24 h ou tendência de 7 d" });
+  if (m.change24hPct === null && !m.decay7d) {
+    labels.push({ label: "INSUFFICIENT_DATA", evidence: "not enough history for a 24h change or a 7-day trend" });
   }
   return labels;
+}
+
+export function classifyPoolActivity(snapshots: Snapshot[], now: Date): LabelWithEvidence[] {
+  const latest = latestSnapshot(snapshots);
+  if (!latest) return [{ label: "INSUFFICIENT_DATA", evidence: "no readings collected yet" }];
+  const change = calculateLiquidityChangeOverWindow(snapshots, WINDOWS.h24, now);
+  const decay = calculateLiquidityDecay(snapshots, WINDOWS.d7, now);
+  const vlr = calculateVolumeLiquidityRatio(latest.volumeH24Usd, latest.quoteLiquidityUsd);
+  return labelsFromMetrics({
+    change24hPct: change.ok ? change.value.percent : null,
+    decay7d: decay.ok ? { percentPerDay: decay.value.percentPerDay, r2: decay.value.r2, points: decay.value.points } : null,
+    vlr: vlr.ok ? vlr.value : null,
+    txsH24: latest.buysH24 !== null && latest.sellsH24 !== null ? latest.buysH24 + latest.sellsH24 : null,
+  });
 }
 
 export interface PoolComparisonInput {

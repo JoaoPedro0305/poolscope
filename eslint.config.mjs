@@ -18,6 +18,8 @@ const eslintConfig = [
       "out/**",
       "build/**",
       "next-env.d.ts",
+      // sondagens exploratórias da API (evidência das medições em docs/), não código do produto
+      "scripts/probe*.mts",
     ],
   },
 ];

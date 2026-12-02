@@ -177,7 +177,7 @@ describe("classifyPoolStateAt", () => {
   it("DRAINED por valor absoluto residual", () => {
     const r = classifyPoolStateAt(pool, [snap(3 * D, 3, { quoteLiquidityUsd: 210 })], T, tol);
     expect(r.state).toBe("DRAINED");
-    expect(r.evidence).toContain("US$");
+    expect(r.evidence).toContain("quote side $");
   });
   it("DRAINED por retenção abaixo de 5%", () => {
     expect(classifyPoolStateAt(pool, [snap(3 * D, 8, { quoteLiquidityUsd: 560 })], T, tol).state).toBe("DRAINED");
@@ -251,10 +251,10 @@ describe("classifyPoolActivity", () => {
       NOW,
     );
     const byLabel = Object.fromEntries(labels.map((l) => [l.label, l.evidence]));
-    expect(byLabel.STABLE_LIQUIDITY).toContain("24 h");
-    expect(byLabel.LOW_ACTIVITY).toBe("5 transações em 24 h");
+    expect(byLabel.STABLE_LIQUIDITY).toContain("24h");
+    expect(byLabel.LOW_ACTIVITY).toBe("5 trades in 24h");
     // 20.000 / (104 × 70 = 7.280) = 2,7× ≥ 2
-    expect(byLabel.HIGH_ACTIVITY).toBe("volume 24 h = 2.7× a liquidez verificável");
+    expect(byLabel.HIGH_ACTIVITY).toBe("24h volume is 2.7× verifiable liquidity");
   });
   it("detecta deterioração forte e consistente", () => {
     const snaps = Array.from({ length: 8 }, (_, i) => snap((7 - i) * D, 1000 * 0.6 ** i));
@@ -263,7 +263,7 @@ describe("classifyPoolActivity", () => {
     expect(labels).toContain("DECLINING_LIQUIDITY");
   });
   it("sem histórico: INSUFFICIENT_DATA, sem rótulos inventados", () => {
-    expect(classifyPoolActivity([], NOW)).toEqual([{ label: "INSUFFICIENT_DATA", evidence: "nenhuma observação coletada" }]);
+    expect(classifyPoolActivity([], NOW)).toEqual([{ label: "INSUFFICIENT_DATA", evidence: "no readings collected yet" }]);
     const labels = classifyPoolActivity([snap(0, 100)], NOW).map((l) => l.label);
     expect(labels).toContain("INSUFFICIENT_DATA");
     expect(labels).not.toContain("STABLE_LIQUIDITY");

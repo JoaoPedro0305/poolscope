@@ -16,7 +16,7 @@ import {
   type Snapshot,
 } from "@/lib/analytics";
 import { dexName, fmtAge, fmtDateTime, fmtNum, fmtPct, fmtRatio, fmtUsd, shortAddr } from "@/lib/format";
-import { getPoolDetail } from "@/lib/queries";
+import { getDeveloperHistory, getPoolDetail } from "@/lib/queries";
 
 export const revalidate = 300;
 
@@ -55,6 +55,8 @@ export default async function PoolPage({ params }: Params) {
   if (!d) notFound();
   const { pool, events } = d;
   const now = new Date();
+  const devHistory = pool.developer_address ? await getDeveloperHistory(pool.developer_address, pool.address) : null;
+  const priorPulls = pool.dev_prior_pulls === null || pool.dev_prior_pulls === undefined ? null : Number(pool.dev_prior_pulls);
 
   const snaps: Snapshot[] = d.snapshots.map((s) => ({
     observedAt: new Date(s.observed_at),
@@ -125,6 +127,17 @@ export default async function PoolPage({ params }: Params) {
       {pool.excluded_reason && (
         <p className="mb-6 rounded-md border border-line-strong bg-surface-2 px-4 py-3 text-sm text-ink-2">
           Excluded from all statistics: {pool.excluded_reason === "imbalanced_at_entry" ? "its quote side was under 20% of the reported reserve when it entered (self-priced liquidity)." : pool.excluded_reason}
+        </p>
+      )}
+
+      {priorPulls !== null && priorPulls > 0 && (
+        <p className="mb-6 rounded-md border px-4 py-3 text-sm text-ink" style={{ borderColor: "var(--series-2)", background: "rgba(217, 89, 38, 0.08)" }}>
+          When this pool launched, its token&apos;s developer had already pulled the liquidity from{" "}
+          <span className="num">{fmtNum(priorPulls)}</span> other tracked pool{priorPulls === 1 ? "" : "s"}.{" "}
+          <Link href="/pullers" className="underline hover:text-ink-2">
+            Pools from such developers
+          </Link>{" "}
+          have been pulled far more often. This is a record of past behavior, not a verdict on this pool.
         </p>
       )}
 
@@ -240,6 +253,41 @@ export default async function PoolPage({ params }: Params) {
         </Panel>
         <Panel className="lg:col-span-2" title={`${pool.base_symbol ?? "Base token"} price (USD)`}>
           {series.length > 1 ? <TimeArea data={series} y="price" yLabel="USD" format="price" color="var(--series-4)" height={180} /> : <Empty>Needs at least two readings.</Empty>}
+        </Panel>
+
+        <Panel className="lg:col-span-5" title="Developer and token" subtitle="From the CoinGecko token info endpoint. None of these signals says the pool is safe.">
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-5 md:grid-cols-3 lg:grid-cols-6">
+            <Stat
+              label="Developer wallet"
+              value={
+                pool.developer_address ? (
+                  <Link href={`/pools?dev=${pool.developer_address}&sort=age&dir=asc`} className="text-base hover:underline" title={pool.developer_address}>
+                    {shortAddr(pool.developer_address)}
+                  </Link>
+                ) : (
+                  "–"
+                )
+              }
+              note={pool.developer_address ? undefined : "not reported by the API"}
+            />
+            <Stat label="Pulls before launch" value={priorPulls === null ? "–" : fmtNum(priorPulls)} note="by this developer, in tracked pools" />
+            <Stat
+              label="Other tracked pools"
+              value={devHistory ? fmtNum(devHistory.otherPools) : "–"}
+              note={devHistory ? `${fmtNum(devHistory.otherPulled)} pulled so far` : undefined}
+            />
+            <Stat
+              label="Who pulled here"
+              value={pool.puller_address ? <span className="text-base">{shortAddr(pool.puller_address)}</span> : "–"}
+              note={pool.puller_is_developer === true ? "the developer" : pool.puller_is_developer === false ? "not the developer" : pool.puller_address ? undefined : "no pull recorded"}
+            />
+            <Stat label="Holders" value={fmtNum(num(pool.base_holders))} note={pool.base_gt_score !== null ? `GT score ${Number(pool.base_gt_score).toFixed(0)}` : undefined} />
+            <Stat
+              label="Mint / freeze authority"
+              value={<span className="text-base">{`${pool.base_mint_authority ?? "–"} / ${pool.base_freeze_authority ?? "–"}`}</span>}
+              note={pool.base_dev_holding !== null ? `developer holds ${Number(pool.base_dev_holding).toFixed(2)}%` : undefined}
+            />
+          </dl>
         </Panel>
 
         <Panel className="lg:col-span-5" title="Liquidity events" subtitle="LP adds and removes, fetched when the quote side fell by half between readings. A large remove points to liquidity pulled by the provider; no remove means it was sold down.">

@@ -3,12 +3,12 @@ import { BucketBars, LiqVolScatter, StackedBars } from "@/components/charts";
 import { Empty, PageHeader, Panel, SourceLine, Stat, STATE_META, STATE_ORDER, UpdatedNote } from "@/components/ui";
 import { fmtNum, fmtUsd } from "@/lib/format";
 import { PullsPanel } from "@/components/pulls-panel";
-import { getDrainStats, getOverview, getRunInfo } from "@/lib/queries";
+import { getDrainStats, getOverview, getPullerOverview, getRunInfo } from "@/lib/queries";
 
 export const revalidate = 600;
 
 export default async function OverviewPage() {
-  const [o, run, drains] = await Promise.all([getOverview(), getRunInfo(), getDrainStats()]);
+  const [o, run, drains, pullers] = await Promise.all([getOverview(), getRunInfo(), getDrainStats(), getPullerOverview(10)]);
   const tracked = o.ammPools + o.migratedPools;
   const stateTotal = STATE_ORDER.reduce((a, s) => a + (o.states[s] ?? 0), 0);
   const intakeTotals = o.intake.reduce(
@@ -39,7 +39,7 @@ export default async function OverviewPage() {
       </dl>
 
       <div className="mt-6">
-        <PullsPanel stats={drains} />
+        <PullsPanel stats={drains} pullers={pullers} />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-5">

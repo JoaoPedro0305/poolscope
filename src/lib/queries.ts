@@ -152,8 +152,15 @@ export interface DrainStats {
   byCause: { lp_removal: number; sell_off: number; undetermined: number };
   byDex: { dex: string; pools: number; pulled: number; medianMinutesToPull: number | null }[];
   /** Uma observação por pool para o Kaplan–Meier (minutos desde a criação). */
-  observations: { entry: number; exit: number; event: boolean }[];
+  observations: { entry: number; exit: number; event: boolean; devGroup: DevGroup }[];
 }
+
+/**
+ * Histórico do desenvolvedor no momento do lançamento do pool:
+ * known_puller = já tinha retirado liquidez de outro pool acompanhado antes;
+ * no_history = desenvolvedor conhecido, sem retirada anterior; unknown = API não informa.
+ */
+export type DevGroup = "known_puller" | "no_history" | "unknown";
 
 export async function getDrainStats(): Promise<DrainStats> {
   const sql = getDb();
@@ -164,6 +171,7 @@ export async function getDrainStats(): Promise<DrainStats> {
            extract(epoch from (p.first_seen_at - p.pool_created_at)) / 60 as entry_min,
            extract(epoch from (m.latest_observed_at - p.pool_created_at)) / 60 as last_min,
            m.minutes_to_first_remove as first_pull_min,
+           m.developer_address, m.dev_prior_pulls,
            (select extract(epoch from (min(le.block_timestamp) - p.pool_created_at)) / 60
               from liquidity_events le
              where le.pool_address = p.address and le.kind = 'remove' and le.block_timestamp >= p.first_seen_at) as pull_min
@@ -184,7 +192,8 @@ export async function getDrainStats(): Promise<DrainStats> {
     const pull = r.pull_min === null ? null : Number(r.pull_min);
     const pulled = cause === "lp_removal" && pull !== null && pull > entry;
     const exit = pulled ? pull! : Number(r.last_min);
-    if (exit > entry) observations.push({ entry, exit, event: pulled });
+    const devGroup: DevGroup = !r.developer_address ? "unknown" : Number(r.dev_prior_pulls) > 0 ? "known_puller" : "no_history";
+    if (exit > entry) observations.push({ entry, exit, event: pulled, devGroup });
 
     const d = dexAgg.get(r.dex_id) ?? { pools: 0, pulled: 0, minutes: [] };
     d.pools++;
@@ -211,6 +220,98 @@ export async function getDrainStats(): Promise<DrainStats> {
       .sort((a, b) => b.pools - a.pools),
     observations,
   };
+}
+
+// ---------------------------------------------------------------- Serial pullers
+
+export interface WalletRow {
+  wallet: string;
+  pools: number;
+  pulled: number;
+  medianMinutesToPull: number | null;
+  withdrawnUsd: number | null;
+  firstLaunch: Date | null;
+  lastLaunch: Date | null;
+  sampleNames: string[];
+}
+
+export interface PullerOverview {
+  pulledPools: number;
+  pullerWallets: number;
+  pullerIsDeveloper: number;
+  pullerNotDeveloper: number;
+  /** Menor número de carteiras que somam metade das retiradas. */
+  walletsForHalf: number;
+  wallets: WalletRow[];
+}
+
+export async function getPullerOverview(limit = 60): Promise<PullerOverview> {
+  const sql = getDb();
+  const [s] = await sql`
+    select count(*) filter (where m.drain_cause = 'lp_removal' and m.puller_address is not null)::int as pulled,
+           count(distinct m.puller_address) filter (where m.drain_cause = 'lp_removal')::int as wallets,
+           count(*) filter (where m.puller_is_developer)::int as is_dev,
+           count(*) filter (where m.puller_is_developer = false)::int as not_dev
+    from pool_metrics m join pools p on p.address = m.pool_address
+    where p.universe = 'amm' and p.excluded_reason is null`;
+  const counts = await sql`
+    select count(*)::int as n from pool_metrics m join pools p on p.address = m.pool_address
+    where p.universe = 'amm' and p.excluded_reason is null and m.drain_cause = 'lp_removal' and m.puller_address is not null
+    group by m.puller_address order by 1 desc`;
+  let acc = 0;
+  let walletsForHalf = 0;
+  for (const c of counts) {
+    acc += c.n;
+    walletsForHalf++;
+    if (acc * 2 >= s.pulled) break;
+  }
+  const rows = await sql`
+    select m.developer_address as wallet,
+           count(*)::int as pools,
+           count(*) filter (where m.drain_cause = 'lp_removal')::int as pulled,
+           percentile_cont(0.5) within group (order by m.minutes_to_first_remove)
+             filter (where m.drain_cause = 'lp_removal') as med_min,
+           min(p.pool_created_at) as first_launch,
+           max(p.pool_created_at) as last_launch,
+           (array_agg(distinct p.name))[1:3] as names,
+           (select sum(le.value_usd) from liquidity_events le
+             where le.kind = 'remove' and le.from_address = m.developer_address) as withdrawn
+    from pool_metrics m join pools p on p.address = m.pool_address
+    where p.universe = 'amm' and p.excluded_reason is null and m.developer_address is not null
+    group by m.developer_address
+    having count(*) filter (where m.drain_cause = 'lp_removal') >= 2
+    order by pulled desc, pools desc
+    limit ${limit}`;
+  return {
+    pulledPools: s.pulled,
+    pullerWallets: s.wallets,
+    pullerIsDeveloper: s.is_dev,
+    pullerNotDeveloper: s.not_dev,
+    walletsForHalf,
+    wallets: rows.map((r) => ({
+      wallet: r.wallet,
+      pools: r.pools,
+      pulled: r.pulled,
+      medianMinutesToPull: n(r.med_min),
+      withdrawnUsd: n(r.withdrawn),
+      firstLaunch: r.first_launch,
+      lastLaunch: r.last_launch,
+      sampleNames: (r.names ?? []).filter(Boolean),
+    })),
+  };
+}
+
+/** Histórico de um desenvolvedor visto a partir de um pool (para o alerta na página do pool). */
+export async function getDeveloperHistory(developer: string, excludePool: string) {
+  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(developer)) return null;
+  const sql = getDb();
+  const [r] = await sql`
+    select count(*)::int as pools,
+           count(*) filter (where m.drain_cause = 'lp_removal')::int as pulled
+    from pool_metrics m join pools p on p.address = m.pool_address
+    where m.developer_address = ${developer} and p.universe = 'amm' and p.excluded_reason is null
+      and p.address <> ${excludePool}`;
+  return { otherPools: r.pools as number, otherPulled: r.pulled as number };
 }
 
 // ---------------------------------------------------------------- Survival
@@ -299,6 +400,7 @@ export const ExploreParams = z.object({
   minAgeH: z.coerce.number().min(0).max(24 * 365).optional().catch(undefined),
   state: z.enum(["ACTIVE", "DORMANT", "DRAINED", "MIGRATED", "UNAVAILABLE", "UNKNOWN"]).optional().catch(undefined),
   universe: z.enum(["amm", "curve_sample", "migrated"]).optional().catch(undefined),
+  dev: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/).optional().catch(undefined),
   sort: z.enum(SORTS).catch("liquidity"),
   dir: z.enum(["asc", "desc"]).catch("desc"),
   page: z.coerce.number().int().min(1).max(10_000).catch(1),
@@ -347,6 +449,7 @@ export async function explorePools(p: ExploreParams): Promise<{ rows: PoolListRo
   const where = sql`
     p.excluded_reason is null
     ${p.universe ? sql`and p.universe = ${p.universe}` : sql``}
+    ${p.dev ? sql`and m.developer_address = ${p.dev}` : sql``}
     ${p.dex ? sql`and p.dex_id = ${p.dex}` : sql``}
     ${p.minLiq !== undefined ? sql`and m.quote_liquidity_usd >= ${p.minLiq}` : sql``}
     ${p.minVol !== undefined ? sql`and m.volume_h24_usd >= ${p.minVol}` : sql``}
@@ -477,6 +580,9 @@ export async function getPoolDetail(address: string) {
            qt.symbol as quote_symbol, qt.name as quote_name,
            m.state_now, m.state_24h, m.state_7d, m.state_30d, m.retention_24h_pct, m.retention_7d_pct, m.retention_30d_pct,
            m.entry_lag_hours, m.computed_at,
+           m.developer_address, m.dev_prior_pulls, m.dev_prior_pools, m.puller_address, m.puller_is_developer,
+           bt.gt_score as base_gt_score, bt.holders_count as base_holders, bt.mint_authority as base_mint_authority,
+           bt.freeze_authority as base_freeze_authority, bt.developer_holding_percentage as base_dev_holding,
            m.drain_cause, m.first_remove_at, m.removed_quote, m.minutes_to_first_remove, m.remove_count
     from pools p
     left join tokens bt on bt.address = p.base_token_address

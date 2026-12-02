@@ -85,6 +85,15 @@ describe("createCoinGeckoClient", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it("repete em 408 (timeout do servidor)", async () => {
+    const { client, fetchImpl } = setup([
+      () => jsonResponse(408, { status: { error_message: "Request timed out" } }),
+      () => jsonResponse(200, { ok: 1 }),
+    ]);
+    await expect(client.get("/x", { ttlMs: 0 })).resolves.toEqual({ ok: 1 });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
   it("trata erro de rede como repetível", async () => {
     const { client, fetchImpl } = setup([
       () => {

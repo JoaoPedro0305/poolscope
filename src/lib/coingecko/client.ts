@@ -77,8 +77,9 @@ export function buildUrl(baseUrl: string, path: string, query?: Record<string, Q
   return url.toString();
 }
 
+/** Erro de rede, 408 (timeout do servidor, visto no megafilter), 429 e 5xx são transitórios. */
 function isRetryable(status: number | null): boolean {
-  return status === null || status === 429 || (status >= 500 && status <= 599);
+  return status === null || status === 408 || status === 429 || (status >= 500 && status <= 599);
 }
 
 export function createCoinGeckoClient(options: ClientOptions) {

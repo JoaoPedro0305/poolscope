@@ -66,6 +66,7 @@ describe("normalizePool", () => {
       ...POOL,
       attributes: {
         ...POOL.attributes,
+        quote_token_price_usd: "71.44",
         base_token_liquidity_usd: "165836.41",
         quote_token_liquidity_usd: "1372.28",
         base_token_balance: "994732750.36",
@@ -74,10 +75,35 @@ describe("normalizePool", () => {
     })!;
     expect(withComp.composition).toEqual({
       baseLiquidityUsd: 165836.41,
-      quoteLiquidityUsd: 1372.28,
+      quoteLiquidityUsd: 19.21 * 71.44,
+      apiQuoteLiquidityUsd: 1372.28,
       baseBalance: 994732750.36,
       quoteBalance: 19.21,
     });
+  });
+
+  it("calcula a liquidez verificável pelo saldo, sem confiar no USD da API", () => {
+    // caso real (02/12/2026): API reportava US$ 500 mi com 0,059892 USDC no pool
+    const p = normalizePool({
+      ...POOL,
+      attributes: {
+        ...POOL.attributes,
+        quote_token_price_usd: "1.00096889420893",
+        quote_token_liquidity_usd: "500279328",
+        quote_token_balance: "0.059892",
+      },
+    })!;
+    expect(p.composition!.quoteLiquidityUsd).toBeCloseTo(0.05995, 4);
+    expect(p.composition!.apiQuoteLiquidityUsd).toBe(500279328);
+  });
+
+  it("sem saldo ou sem preço, a liquidez verificável fica nula", () => {
+    const p = normalizePool({
+      ...POOL,
+      attributes: { ...POOL.attributes, quote_token_price_usd: null, quote_token_liquidity_usd: "5000", quote_token_balance: "10" },
+    })!;
+    expect(p.composition!.quoteLiquidityUsd).toBeNull();
+    expect(p.composition!.apiQuoteLiquidityUsd).toBe(5000);
   });
 
   it("mantém null quando blocos inteiros faltam", () => {

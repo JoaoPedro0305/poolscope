@@ -39,7 +39,14 @@ export interface NormalizedPool {
   /** Só presentes quando a requisição usa include_composition=true. */
   composition: {
     baseLiquidityUsd: number | null;
+    /**
+     * Liquidez verificável calculada pelo PoolScope: saldo da cotação × preço da cotação.
+     * Não usamos o quote_token_liquidity_usd da API como verdade: em 02/12/2026 ele
+     * divergia do saldo em 3,9% das leituras (até US$ 500 mi contra 0,06 USDC).
+     */
     quoteLiquidityUsd: number | null;
+    /** Valor reportado pela API, guardado só para auditoria. */
+    apiQuoteLiquidityUsd: number | null;
     baseBalance: number | null;
     quoteBalance: number | null;
   } | null;
@@ -87,12 +94,17 @@ export function normalizePool(r: JsonApiResource): NormalizedPool | null {
     reserveUsd: num(a.reserve_in_usd),
     composition:
       "quote_token_liquidity_usd" in a || "quote_token_balance" in a
-        ? {
-            baseLiquidityUsd: num(a.base_token_liquidity_usd),
-            quoteLiquidityUsd: num(a.quote_token_liquidity_usd),
-            baseBalance: num(a.base_token_balance),
-            quoteBalance: num(a.quote_token_balance),
-          }
+        ? (() => {
+            const quoteBalance = num(a.quote_token_balance);
+            const quotePrice = num(a.quote_token_price_usd);
+            return {
+              baseLiquidityUsd: num(a.base_token_liquidity_usd),
+              quoteLiquidityUsd: quoteBalance !== null && quotePrice !== null ? quoteBalance * quotePrice : null,
+              apiQuoteLiquidityUsd: num(a.quote_token_liquidity_usd),
+              baseBalance: num(a.base_token_balance),
+              quoteBalance,
+            };
+          })()
         : null,
     baseTokenPriceUsd: num(a.base_token_price_usd),
     quoteTokenPriceUsd: num(a.quote_token_price_usd),

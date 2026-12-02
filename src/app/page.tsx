@@ -125,8 +125,9 @@ export default async function OverviewPage() {
 
       {o.excluded > 0 && (
         <p className="mt-6 text-sm text-ink-2">
-          {fmtNum(o.excluded)} pools entered before the balance check existed and were later excluded as self-priced liquidity. They stay in the
-          database with the reason and are left out of every number on this site.
+          {fmtNum(o.excluded)} pools that had been admitted were excluded later, when stricter checks found self-priced liquidity or an API
+          liquidity value that did not match the pool&apos;s actual balance. They stay in the database with the reason and are left out of every
+          number on this site.
         </p>
       )}
     </div>

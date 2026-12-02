@@ -85,6 +85,12 @@ export default function DocsPage() {
               <C>include_composition=true</C>. Changes, retention and decay use the quote-side <em>balance in units</em>, so a move in the SOL
               price is never read as liquidity leaving.
             </p>
+            <p>
+              The USD value of that side is computed by PoolScope as balance × quote price. The API&apos;s own <C>quote_token_liquidity_usd</C>{" "}
+              disagreed with the balance in 3.9% of readings on December 2 (stale values on drained pools, values inflated up to 46×, and one pool
+              reporting $500 million against 0.06 USDC), so it is kept only for audit. Re-checking entry with the computed value excluded 29 pools
+              that had been admitted.
+            </p>
           </Section>
 
           <Section id="universe" title="Which pools are tracked">

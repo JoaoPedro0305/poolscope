@@ -12,9 +12,14 @@ de reserve contra 15 mil USDC.
 
 O PoolScope usa como liquidez o **lado da moeda de cotação** (`include_composition=true`):
 
-- `quote_liquidity_usd`: valor em USD do lado da cotação.
 - `quote_balance`: saldo em unidades (SOL, USDC, USDT). **É a métrica padrão de variação e retenção**,
   porque não muda quando o preço do SOL muda.
+- `quote_liquidity_usd`: **calculado pelo PoolScope** como `quote_balance × quote_token_price_usd`.
+  O campo `quote_token_liquidity_usd` da API divergia do saldo em 3,9% das leituras de 02/12/2026
+  (151 pools): valores presos em pools já drenados, valores inflados até 46× e um pool de US$ 500 mi
+  com 0,06 USDC. O valor da API fica em `api_quote_liquidity_usd`, só para auditoria. Com o valor
+  recalculado, 29 pools que haviam entrado deixaram de cumprir o critério de entrada e foram
+  excluídos com o motivo `failed_entry_recomputed`.
 
 Moedas de cotação aceitas: SOL, USDC e USDT.
 

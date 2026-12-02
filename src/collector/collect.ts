@@ -83,6 +83,7 @@ function snapshotRow(p: NormalizedPool, observedAt: Date, source: string, runId:
     reserve_usd: p.reserveUsd,
     base_liquidity_usd: p.composition?.baseLiquidityUsd ?? null,
     quote_liquidity_usd: p.composition?.quoteLiquidityUsd ?? null,
+    api_quote_liquidity_usd: p.composition?.apiQuoteLiquidityUsd ?? null,
     base_balance: p.composition?.baseBalance ?? null,
     quote_balance: p.composition?.quoteBalance ?? null,
     quote_price_usd: p.quoteTokenPriceUsd,

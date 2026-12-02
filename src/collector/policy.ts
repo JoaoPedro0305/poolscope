@@ -99,7 +99,7 @@ export const FULL_RESOLUTION_DAYS = 7;
  */
 export const DRAIN_TRIGGER_DROP = 0.5;
 export const DRAIN_TRIGGER_MIN_PREV_USD = 1_000;
-export const EVENTS_MAX_PER_RUN = 40;
+export const EVENTS_MAX_PER_RUN = 60;
 
 export function isDrainTrigger(prevQuoteUsd: number | null, currQuoteUsd: number | null): boolean {
   if (prevQuoteUsd === null || currQuoteUsd === null || prevQuoteUsd < DRAIN_TRIGGER_MIN_PREV_USD) return false;

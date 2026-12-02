@@ -190,10 +190,13 @@ async function discover(sql: postgres.Sql, api: OnchainApi, run: RunState, opts:
   );
   const candidates: string[] = [];
   for (let page = 1; page <= opts.discoverMaxPages; page++) {
+    // pool_created_hour_max deixa a consulta ~7× mais rápida no servidor (medido em
+    // scripts/probe-megafilter-timing.mts); sem ele, 36% das rodadas tinham 408.
     const res = await api.megafilter({
       dexes: AMM_DEXES.join(","),
       sort: "pool_created_at_desc",
       reserve_in_usd_min: AMM_MIN_RESERVE_USD,
+      pool_created_hour_max: Math.ceil(opts.discoverLookbackHours),
       page,
     });
     const pools = res.data.map(normalizePool).filter(isPool);
@@ -227,7 +230,7 @@ async function discover(sql: postgres.Sql, api: OnchainApi, run: RunState, opts:
   run.poolsNew += await insertNewPools(sql, accepted, "amm", now, run.id);
 
   // B. Amostra sistemática de curvas de launchpad (página mais recente)
-  const curves = await api.megafilter({ dexes: CURVE_DEXES.join(","), sort: "pool_created_at_desc", page: 1 });
+  const curves = await api.megafilter({ dexes: CURVE_DEXES.join(","), sort: "pool_created_at_desc", pool_created_hour_max: 1, page: 1 });
   run.poolsSeen += curves.data.length;
   const sampledAddrs = curves.data
     .map(normalizePool)
@@ -284,9 +287,12 @@ async function fetchDrainEvents(sql: postgres.Sql, api: OnchainApi, run: RunStat
         const r = await sql`insert into liquidity_events ${sql(rows)} on conflict (id) do nothing`;
         stored += r.count;
       }
+      await sql`update pools set events_checked_at = now(), events_untracked = false where address = ${address}`;
     } catch (e) {
-      if (e instanceof CoinGeckoError && e.status === 400 && /not tracked/i.test(e.message)) untracked++;
-      else run.errors.push(`liquidity_events ${address}: ${String(e).slice(0, 200)}`);
+      if (e instanceof CoinGeckoError && e.status === 400 && /not tracked/i.test(e.message)) {
+        untracked++;
+        await sql`update pools set events_checked_at = now(), events_untracked = true where address = ${address}`;
+      } else run.errors.push(`liquidity_events ${address}: ${String(e).slice(0, 200)}`);
     }
   }
   log(`eventos de liquidez: ${addresses.length} pools drenando, ${stored} eventos gravados, ${untracked} em DEX sem eventos`);
@@ -420,7 +426,15 @@ async function snapshots(sql: postgres.Sql, api: OnchainApi, run: RunState, opts
   const draining = returned
     .filter((p) => isDrainTrigger(byAddr.get(p.address)?.last_quote_liquidity_usd ?? null, p.composition?.quoteLiquidityUsd ?? null))
     .map((p) => p.address);
-  if (draining.length) await fetchDrainEvents(sql, api, run, draining, opts.log);
+  // Pendências: pools drenados (fora da amostra de curvas) cujos eventos ainda não foram consultados,
+  // por exemplo quando uma rodada teve mais drenagens que EVENTS_MAX_PER_RUN.
+  const backlog = await sql<{ address: string }[]>`
+    select p.address from pools p join pool_metrics m on m.pool_address = p.address
+    where m.state_now = 'DRAINED' and p.events_checked_at is null and p.universe <> 'curve_sample'
+      and p.excluded_reason is null
+    order by p.first_seen_at desc limit ${EVENTS_MAX_PER_RUN}`;
+  const toCheck = [...new Set([...draining, ...backlog.map((b) => b.address)])];
+  if (toCheck.length) await fetchDrainEvents(sql, api, run, toCheck, opts.log);
 
   run.poolsSeen += returned.length;
   opts.log(`snapshots: ${due.length} devidos, ${returned.length} retornados, ${missing.length} ausentes`);
@@ -517,6 +531,7 @@ export async function collectOnce(
   }
   try {
     const [{ refresh_pool_metrics: n }] = await sql<{ refresh_pool_metrics: number }[]>`select refresh_pool_metrics()`;
+    await sql`select refresh_drain_metrics()`;
     opts.log(`métricas: ${n} pools atualizados`);
   } catch (e) {
     run.errors.push(`métricas: ${e instanceof Error ? e.message.slice(0, 200) : String(e)}`);

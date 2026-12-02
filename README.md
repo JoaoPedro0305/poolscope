@@ -3,6 +3,8 @@
 Liquidity survival and decay intelligence for Solana pools, built on the CoinGecko on-chain API.
 Built for the **Long Tail** hackathon (CoinGecko API × Superteam), Analytics, Data & Media track.
 
+**Live app: https://poolscope-eosin.vercel.app** (data refreshed every 10 minutes)
+
 > Work in progress (build window: Dec 1–15, 2026). The full README (setup, "How CoinGecko API is used",
 > "How Solana is used", screenshots) will be completed before submission.
 

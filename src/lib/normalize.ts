@@ -1,0 +1,149 @@
+/**
+ * Converte respostas JSON:API da CoinGecko em tipos internos.
+ * Regra: nunca inventar valor. Campo ausente, vazio, não numérico ou não finito vira null.
+ */
+import type { JsonApiResource } from "./coingecko/onchain";
+
+export function num(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+export function int(value: unknown): number | null {
+  const n = num(value);
+  return n === null ? null : Math.trunc(n);
+}
+
+export function date(value: unknown): Date | null {
+  if (typeof value !== "string" || !value) return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** "solana_ABC" -> "ABC" */
+export function stripNetworkPrefix(id: string | null | undefined): string | null {
+  if (!id) return null;
+  const i = id.indexOf("_");
+  return i >= 0 ? id.slice(i + 1) : id;
+}
+
+export interface NormalizedPool {
+  address: string;
+  name: string | null;
+  dexId: string;
+  baseTokenAddress: string | null;
+  quoteTokenAddress: string | null;
+  poolCreatedAt: Date | null;
+  reserveUsd: number | null;
+  /** Só presentes quando a requisição usa include_composition=true. */
+  composition: {
+    baseLiquidityUsd: number | null;
+    quoteLiquidityUsd: number | null;
+    baseBalance: number | null;
+    quoteBalance: number | null;
+  } | null;
+  baseTokenPriceUsd: number | null;
+  quoteTokenPriceUsd: number | null;
+  fdvUsd: number | null;
+  marketCapUsd: number | null;
+  volume: { m5: number | null; h1: number | null; h6: number | null; h24: number | null };
+  txs: {
+    h1: { buys: number | null; sells: number | null };
+    h24: { buys: number | null; sells: number | null; buyers: number | null; sellers: number | null };
+  };
+  priceChange: { h1: number | null; h24: number | null };
+  launchpad: {
+    graduationPercentage: number | null;
+    completed: boolean | null;
+    completedAt: Date | null;
+    migratedTo: string | null;
+  } | null;
+}
+
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj => (v && typeof v === "object" ? (v as Obj) : {});
+
+export function normalizePool(r: JsonApiResource): NormalizedPool | null {
+  const a = obj(r.attributes);
+  const address = typeof a.address === "string" ? a.address : stripNetworkPrefix(r.id);
+  const dexId = r.relationships?.dex?.data?.id;
+  if (!address || !dexId) return null;
+
+  const vol = obj(a.volume_usd);
+  const tx = obj(a.transactions);
+  const h1 = obj(tx.h1);
+  const h24 = obj(tx.h24);
+  const pc = obj(a.price_change_percentage);
+  const lp = a.launchpad_details && typeof a.launchpad_details === "object" ? obj(a.launchpad_details) : null;
+
+  return {
+    address,
+    name: typeof a.name === "string" ? a.name : null,
+    dexId,
+    baseTokenAddress: stripNetworkPrefix(r.relationships?.base_token?.data?.id),
+    quoteTokenAddress: stripNetworkPrefix(r.relationships?.quote_token?.data?.id),
+    poolCreatedAt: date(a.pool_created_at),
+    reserveUsd: num(a.reserve_in_usd),
+    composition:
+      "quote_token_liquidity_usd" in a || "quote_token_balance" in a
+        ? {
+            baseLiquidityUsd: num(a.base_token_liquidity_usd),
+            quoteLiquidityUsd: num(a.quote_token_liquidity_usd),
+            baseBalance: num(a.base_token_balance),
+            quoteBalance: num(a.quote_token_balance),
+          }
+        : null,
+    baseTokenPriceUsd: num(a.base_token_price_usd),
+    quoteTokenPriceUsd: num(a.quote_token_price_usd),
+    fdvUsd: num(a.fdv_usd),
+    marketCapUsd: num(a.market_cap_usd),
+    volume: { m5: num(vol.m5), h1: num(vol.h1), h6: num(vol.h6), h24: num(vol.h24) },
+    txs: {
+      h1: { buys: int(h1.buys), sells: int(h1.sells) },
+      h24: { buys: int(h24.buys), sells: int(h24.sells), buyers: int(h24.buyers), sellers: int(h24.sellers) },
+    },
+    priceChange: { h1: num(pc.h1), h24: num(pc.h24) },
+    launchpad: lp
+      ? {
+          graduationPercentage: num(lp.graduation_percentage),
+          completed: typeof lp.completed === "boolean" ? lp.completed : null,
+          completedAt: date(lp.completed_at),
+          migratedTo: typeof lp.migrated_destination_pool_address === "string" ? lp.migrated_destination_pool_address : null,
+        }
+      : null,
+  };
+}
+
+export interface NormalizedToken {
+  address: string;
+  symbol: string | null;
+  name: string | null;
+  decimals: number | null;
+  coingeckoCoinId: string | null;
+}
+
+/** Tokens do bloco `included` (requer include=base_token,quote_token). */
+export function normalizeIncludedTokens(included: JsonApiResource[] | undefined): NormalizedToken[] {
+  if (!included) return [];
+  const out: NormalizedToken[] = [];
+  for (const r of included) {
+    if (r.type !== "token") continue;
+    const a = obj(r.attributes);
+    const address = typeof a.address === "string" ? a.address : stripNetworkPrefix(r.id);
+    if (!address) continue;
+    out.push({
+      address,
+      symbol: typeof a.symbol === "string" ? a.symbol : null,
+      name: typeof a.name === "string" ? a.name : null,
+      decimals: int(a.decimals),
+      coingeckoCoinId: typeof a.coingecko_coin_id === "string" ? a.coingecko_coin_id : null,
+    });
+  }
+  return out;
+}
+
+/** Substitui endereços base58 por :addr para agregar o consumo por endpoint. */
+export function endpointTemplate(path: string): string {
+  return path.replace(/[1-9A-HJ-NP-Za-km-z]{32,44}(,[1-9A-HJ-NP-Za-km-z]{32,44})*/g, ":addr");
+}

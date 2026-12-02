@@ -23,7 +23,7 @@ export function CompareChart({ series }: { series: { label: string; points: { t:
           />
           <Legend iconType="plainline" wrapperStyle={{ fontSize: 11, paddingTop: 6 }} formatter={(v) => <span style={{ color: "var(--text-2)" }}>{v}</span>} />
           {series.map((s, i) => (
-            <Line key={s.label} data={s.points} dataKey="v" name={s.label} type="monotone" stroke={COMPARE_COLORS[i]} strokeWidth={2} dot={false} activeDot={{ r: 4, stroke: "var(--surface)", strokeWidth: 2 }} />
+            <Line isAnimationActive={false} key={s.label} data={s.points} dataKey="v" name={s.label} type="monotone" stroke={COMPARE_COLORS[i]} strokeWidth={2} dot={false} activeDot={{ r: 4, stroke: "var(--surface)", strokeWidth: 2 }} />
           ))}
         </LineChart>
       </ResponsiveContainer>

@@ -88,7 +88,7 @@ export function BucketBars({
               ) : null
             }
           />
-          <Bar dataKey={y} fill={color} radius={[4, 4, 0, 0]} maxBarSize={56} />
+          <Bar dataKey={y} fill={color} radius={[4, 4, 0, 0]} maxBarSize={56} isAnimationActive={false} />
         </BarChart>
       </ResponsiveContainer>
     </div>
@@ -139,6 +139,7 @@ export function StackedBars({ data, x, series, height = 220, xFormat: xFormatNam
             <Bar
               key={s.key}
               dataKey={s.key}
+              isAnimationActive={false}
               stackId="a"
               fill={s.color}
               stroke="var(--surface)"
@@ -184,7 +185,7 @@ export function LiqVolScatter({ data, height = 280 }: { data: { address: string;
               ) : null;
             }}
           />
-          <Scatter data={data} fill="var(--series-1)" fillOpacity={0.7} stroke="var(--surface)" strokeWidth={1} />
+          <Scatter isAnimationActive={false} data={data} fill="var(--series-1)" fillOpacity={0.7} stroke="var(--surface)" strokeWidth={1} />
         </ScatterChart>
       </ResponsiveContainer>
     </div>
@@ -228,7 +229,7 @@ export function TimeArea({
               ) : null
             }
           />
-          <Area type="monotone" dataKey={y} stroke={color} strokeWidth={2} fill={color} fillOpacity={0.12} connectNulls={false} dot={false} activeDot={{ r: 4, stroke: "var(--surface)", strokeWidth: 2 }} />
+          <Area isAnimationActive={false} type="monotone" dataKey={y} stroke={color} strokeWidth={2} fill={color} fillOpacity={0.12} connectNulls={false} dot={false} activeDot={{ r: 4, stroke: "var(--surface)", strokeWidth: 2 }} />
         </AreaChart>
       </ResponsiveContainer>
     </div>

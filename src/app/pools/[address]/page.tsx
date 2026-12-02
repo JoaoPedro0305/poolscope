@@ -135,7 +135,11 @@ export default async function PoolPage({ params }: Params) {
           note={latest?.quoteBalance !== null && latest?.quoteBalance !== undefined ? `${fmtNum(latest.quoteBalance, 2)} ${quoteSym} on the quote side` : undefined}
         />
         <Stat label="Reported reserve" value={fmtUsd(latest?.reserveUsd)} note={quoteShare !== null ? `quote side is ${quoteShare.toFixed(0)}% of it` : undefined} />
-        <Stat label="24h volume" value={fmtUsd(latest?.volumeH24Usd)} note={vlr.ok ? `${fmtRatio(vlr.value)} its liquidity` : REASON_TEXT[vlr.reason]} />
+        <Stat
+          label="24h volume"
+          value={fmtUsd(latest?.volumeH24Usd)}
+          note={vlr.ok ? `${fmtRatio(vlr.value)} its liquidity` : vlr.reason === "zero_base" ? "liquidity too small for a volume ratio" : REASON_TEXT[vlr.reason]}
+        />
         <Stat
           label="Kept since first seen"
           value={retention.ok ? fmtPct(retention.value, { digits: 0 }) : "–"}

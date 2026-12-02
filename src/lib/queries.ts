@@ -301,6 +301,91 @@ export async function getPullerOverview(limit = 60): Promise<PullerOverview> {
   };
 }
 
+// ---------------------------------------------------------------- Live warnings
+
+export interface LiveWarningRow {
+  address: string;
+  name: string | null;
+  dexId: string;
+  ageMinutes: number;
+  quoteLiquidityUsd: number | null;
+  volumeH24Usd: number | null;
+  devPriorPulls: number;
+  developer: string | null;
+  state: string | null;
+}
+
+export interface RecentPullRow {
+  address: string;
+  name: string | null;
+  dexId: string;
+  pulledAt: Date;
+  minutesToPull: number | null;
+  devPriorPulls: number;
+  removedQuote: number | null;
+  quoteSymbol: string | null;
+}
+
+export async function getLiveWarnings() {
+  const sql = getDb();
+  const [s] = await sql`
+    select count(*)::int as launched,
+           count(*) filter (where m.drain_cause = 'lp_removal')::int as pulled,
+           count(*) filter (where m.state_now in ('ACTIVE', 'DORMANT'))::int as live
+    from pool_metrics m join pools p on p.address = m.pool_address
+    where p.universe = 'amm' and p.excluded_reason is null and m.dev_prior_pulls > 0
+      and p.pool_created_at > now() - interval '24 hours'`;
+  const [base] = await sql`
+    select count(*)::int as launched, count(*) filter (where m.drain_cause = 'lp_removal')::int as pulled
+    from pool_metrics m join pools p on p.address = m.pool_address
+    where p.universe = 'amm' and p.excluded_reason is null and m.developer_address is not null and m.dev_prior_pulls = 0
+      and p.pool_created_at > now() - interval '24 hours'`;
+  const live = await sql`
+    select p.address, p.name, p.dex_id, extract(epoch from (now() - p.pool_created_at)) / 60 as age_min,
+           m.quote_liquidity_usd, m.volume_h24_usd, m.dev_prior_pulls, m.developer_address, m.state_now
+    from pool_metrics m join pools p on p.address = m.pool_address
+    where p.universe = 'amm' and p.excluded_reason is null and m.dev_prior_pulls > 0
+      and m.state_now in ('ACTIVE', 'DORMANT') and p.pool_created_at > now() - interval '48 hours'
+    order by p.pool_created_at desc limit 60`;
+  const pulls = await sql`
+    select p.address, p.name, p.dex_id, m.first_remove_at, m.minutes_to_first_remove, m.dev_prior_pulls,
+           m.removed_quote, qt.symbol as quote_symbol
+    from pool_metrics m join pools p on p.address = m.pool_address
+    left join tokens qt on qt.address = p.quote_token_address
+    where p.universe = 'amm' and p.excluded_reason is null and m.drain_cause = 'lp_removal'
+      and m.dev_prior_pulls > 0 and m.first_remove_at is not null
+    order by m.first_remove_at desc limit 20`;
+  return {
+    last24h: { launched: s.launched as number, pulled: s.pulled as number, live: s.live as number },
+    baseline24h: { launched: base.launched as number, pulled: base.pulled as number },
+    live: live.map(
+      (r): LiveWarningRow => ({
+        address: r.address,
+        name: r.name,
+        dexId: r.dex_id,
+        ageMinutes: Number(r.age_min),
+        quoteLiquidityUsd: n(r.quote_liquidity_usd),
+        volumeH24Usd: n(r.volume_h24_usd),
+        devPriorPulls: Number(r.dev_prior_pulls),
+        developer: r.developer_address,
+        state: r.state_now,
+      }),
+    ),
+    recentPulls: pulls.map(
+      (r): RecentPullRow => ({
+        address: r.address,
+        name: r.name,
+        dexId: r.dex_id,
+        pulledAt: r.first_remove_at,
+        minutesToPull: n(r.minutes_to_first_remove),
+        devPriorPulls: Number(r.dev_prior_pulls),
+        removedQuote: n(r.removed_quote),
+        quoteSymbol: r.quote_symbol,
+      }),
+    ),
+  };
+}
+
 /** Histórico de um desenvolvedor visto a partir de um pool (para o alerta na página do pool). */
 export async function getDeveloperHistory(developer: string, excludePool: string) {
   if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(developer)) return null;

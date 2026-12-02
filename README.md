@@ -23,14 +23,14 @@ public listings quietly drop pools once they die (measured below), so it cannot 
 
 Snapshot of December 2, 2026, 16:00 UTC (the live app updates these numbers):
 
-- 1,034 new AMM pools opened with at least **$12.5k of real quote-side liquidity** (SOL, USDC or USDT).
-- 787 of them are already drained.
-- In **739 of those 787 the liquidity provider withdrew the money** (on-chain `remove` events). The
-  rest were sold down or could not be attributed.
-- Median time from pool creation to that withdrawal: about **35 minutes on PumpSwap** and **8 minutes
-  on Meteora DAMM v2**.
-- A Kaplan–Meier estimate puts the share of pools whose liquidity has **not** been pulled at about
-  19% one hour after creation and 7% after 24 hours.
+- 1,016 new AMM pools opened with at least **$12.5k of real quote-side liquidity** (SOL, USDC or USDT).
+- 771 of them are already drained.
+- In **723 of those 771 the liquidity provider withdrew the money** (on-chain `remove` events); 45
+  were sold down and 3 could not be attributed.
+- Median time from pool creation to that withdrawal: **35 minutes on PumpSwap** and **9 minutes on
+  Meteora DAMM v2**.
+- A Kaplan–Meier estimate puts the share of pools whose liquidity has **not** been pulled at 18%
+  (95% CI 16–21%) one hour after creation and 7% (6–9%) after 24 hours.
 
 Every pull on the site links to its transaction on Solscan, so each number can be checked by hand.
 

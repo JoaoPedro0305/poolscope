@@ -93,6 +93,19 @@ export const YOUNG_AGE_HOURS = 48;
 export const SNAPSHOT_INTERVAL_MIN: Record<Tier, number> = { young: 55, mature: 175, cold: 715 };
 /** Snapshots mais velhos que isso ficam reduzidos a 1 por pool por dia (UTC). */
 export const FULL_RESOLUTION_DAYS = 7;
+/**
+ * Queda que dispara a busca de liquidity_events (para atribuir a causa: retirada
+ * pelo LP ou esvaziamento por vendas). Lado da cotação em USD entre duas observações.
+ */
+export const DRAIN_TRIGGER_DROP = 0.5;
+export const DRAIN_TRIGGER_MIN_PREV_USD = 1_000;
+export const EVENTS_MAX_PER_RUN = 40;
+
+export function isDrainTrigger(prevQuoteUsd: number | null, currQuoteUsd: number | null): boolean {
+  if (prevQuoteUsd === null || currQuoteUsd === null || prevQuoteUsd < DRAIN_TRIGGER_MIN_PREV_USD) return false;
+  return currQuoteUsd <= prevQuoteUsd * (1 - DRAIN_TRIGGER_DROP) || (currQuoteUsd < DUST_QUOTE_LIQUIDITY_USD && prevQuoteUsd >= DUST_QUOTE_LIQUIDITY_USD);
+}
+
 /** Ausências consecutivas no pools/multi antes de checar o endpoint individual. */
 export const MISSING_STREAK_CHECK = 3;
 

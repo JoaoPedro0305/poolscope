@@ -95,6 +95,21 @@ Decisões:
 2. **Entrada no universo AMM**: megafilter (reserve ≥ US$ 25 mil) como pré-filtro, e depois a composição atual com moeda de cotação SOL/USDC/USDT e lado da cotação ≥ US$ 12,5 mil. Cada rodada registra quantos candidatos foram rejeitados e por quê.
 3. **Volume para caber no Supabase grátis (500 MB)**: snapshots a cada 1 h (pools com < 48 h), 3 h (demais) e 12 h (residuais). Depois de 7 dias fica 1 snapshot por pool por dia. O tamanho do banco é gravado em cada rodada (`collection_runs.db_bytes`).
 
+## 3.3 Backfill retroativo descartado (02/12)
+
+Hipótese do plano: montar coortes de outubro/novembro para ter sobrevivência de 30 dias já na entrega.
+Testada e descartada:
+1. **Viés de sobrevivência no megafilter**: numa janela de 2 h de criação, a pumpswap tem 274 pools
+   listados com 6 h de idade, 149 com 7 dias, 30 com 14 dias e 10 com 30 dias, e a reserve mediana sobe
+   de US$ 0 para US$ 1.647. Pools mortos saem da listagem; uma coorte antiga montada assim superestima a
+   sobrevivência.
+2. **`liquidity_events` não reconstrói a curva**: só traz adições e retiradas dos provedores (não o
+   depósito de criação, nem as trocas).
+
+Novo uso dos eventos: atribuir a causa quando um pool drena (retirada pelo LP × vendas).
+A sobrevivência de 30 dias fica para depois da entrega (coorte de 01/12 → 31/12), mostrada como pendente.
+A tabela da seção 1 do METODOLOGIA.md vira um achado do produto: listagens públicas escondem o cemitério.
+
 ## 4. Como obter os pools mais recentes
 
 1. A cada 10 min: `megafilter` com `networks=solana`, `sort=pool_created_at_desc`, `pool_created_hour_max=1` e piso mínimo de liquidez (`reserve_in_usd_min`, ex. US$ 1.000), paginando até achar pools já vistos.

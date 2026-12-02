@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { date, endpointTemplate, num, normalizeIncludedTokens, normalizePool, stripNetworkPrefix } from "./normalize";
+import { date, endpointTemplate, num, normalizeIncludedTokens, normalizeLiquidityEvent, normalizePool, stripNetworkPrefix } from "./normalize";
 
 const POOL = {
   id: "solana_GiYYKTf8MSMp4CNDDGCpKZsQoC8tuSZnVUZb5TXkCsTo",
@@ -105,6 +105,34 @@ describe("normalizeIncludedTokens", () => {
       { address: "So11111111111111111111111111111111111111112", symbol: "SOL", name: "Wrapped SOL", decimals: 9, coingeckoCoinId: "wrapped-solana" },
     ]);
     expect(normalizeIncludedTokens(undefined)).toEqual([]);
+  });
+});
+
+describe("normalizeLiquidityEvent", () => {
+  it("normaliza um evento real de retirada", () => {
+    const e = normalizeLiquidityEvent({
+      id: "solana_476178434_5kyt_30_1796130828",
+      type: "liquidity_event",
+      attributes: {
+        block_timestamp: "2026-12-01T13:13:48Z",
+        kind: "remove",
+        base_token_amount: "369919626.79705",
+        quote_token_amount: "1339.010688864",
+        base_token_price_in_usd: "0.00027",
+        quote_token_price_in_usd: "73.89",
+        volume_in_usd: "198910.70",
+        tx_hash: "5kyt",
+        tx_from_address: "6Qbi",
+      },
+    })!;
+    expect(e.kind).toBe("remove");
+    expect(e.blockTimestamp.toISOString()).toBe("2026-12-01T13:13:48.000Z");
+    expect(e.quoteTokenAmount).toBeCloseTo(1339.01, 2);
+    expect(e.valueUsd).toBeCloseTo(198910.7, 1);
+  });
+  it("descarta evento sem data ou tipo", () => {
+    expect(normalizeLiquidityEvent({ id: "x", type: "liquidity_event", attributes: { kind: "add" } })).toBeNull();
+    expect(normalizeLiquidityEvent({ id: "x", type: "liquidity_event", attributes: { block_timestamp: "2026-12-01T00:00:00Z" } })).toBeNull();
   });
 });
 

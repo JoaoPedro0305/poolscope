@@ -7,16 +7,18 @@
  */
 import type postgres from "postgres";
 import { CoinGeckoError, chunk, type CallRecord, type OnchainApi } from "@/lib/coingecko";
-import { endpointTemplate, normalizePool, type NormalizedPool } from "@/lib/normalize";
+import { endpointTemplate, normalizeLiquidityEvent, normalizePool, type NormalizedPool } from "@/lib/normalize";
 import {
   AMM_DEXES,
   AMM_MIN_RESERVE_USD,
   CURVE_DEXES,
+  EVENTS_MAX_PER_RUN,
   FULL_RESOLUTION_DAYS,
   MISSING_STREAK_CHECK,
   SNAPSHOT_INTERVAL_MIN,
   ammEntryVerdict,
   inCurveSample,
+  isDrainTrigger,
   tierFor,
   type EntryVerdict,
   type Universe,
@@ -213,11 +215,51 @@ interface DueRow {
   address: string;
   universe: Universe;
   missing_streak: number;
+  last_quote_liquidity_usd: number | null;
+}
+
+/**
+ * Busca liquidity_events dos pools que acabaram de drenar, para separar retirada
+ * pelo LP de esvaziamento por vendas. DEXs sem eventos respondem 400 "not tracked":
+ * isso não é erro de coleta.
+ */
+async function fetchDrainEvents(sql: postgres.Sql, api: OnchainApi, run: RunState, addresses: string[], log: (m: string) => void) {
+  let stored = 0;
+  let untracked = 0;
+  for (const address of addresses.slice(0, EVENTS_MAX_PER_RUN)) {
+    try {
+      const res = await api.liquidityEvents(address);
+      const rows = res.data
+        .map(normalizeLiquidityEvent)
+        .filter((e): e is NonNullable<typeof e> => !!e)
+        .map((e) => ({
+          id: e.id,
+          pool_address: address,
+          block_timestamp: e.blockTimestamp,
+          kind: e.kind,
+          base_token_amount: e.baseTokenAmount,
+          quote_token_amount: e.quoteTokenAmount,
+          base_price_usd: e.basePriceUsd,
+          quote_price_usd: e.quotePriceUsd,
+          value_usd: e.valueUsd,
+          tx_hash: e.txHash,
+          from_address: e.fromAddress,
+        }));
+      if (rows.length) {
+        const r = await sql`insert into liquidity_events ${sql(rows)} on conflict (id) do nothing`;
+        stored += r.count;
+      }
+    } catch (e) {
+      if (e instanceof CoinGeckoError && e.status === 400 && /not tracked/i.test(e.message)) untracked++;
+      else run.errors.push(`liquidity_events ${address}: ${String(e).slice(0, 200)}`);
+    }
+  }
+  log(`eventos de liquidez: ${addresses.length} pools drenando, ${stored} eventos gravados, ${untracked} em DEX sem eventos`);
 }
 
 async function snapshots(sql: postgres.Sql, api: OnchainApi, run: RunState, opts: Required<CollectOptions>, now: Date) {
   const due = await sql<DueRow[]>`
-    select address, universe, missing_streak from pools
+    select address, universe, missing_streak, last_quote_liquidity_usd from pools
     where unavailable_at is null and excluded_reason is null and (
       last_seen_at is null
       or (tier = 'young'  and last_seen_at <= ${new Date(now.getTime() - SNAPSHOT_INTERVAL_MIN.young * 60_000)})
@@ -337,6 +379,11 @@ async function snapshots(sql: postgres.Sql, api: OnchainApi, run: RunState, opts
       run.poolsNew += await insertNewPools(sql, pools, "migrated", now, run.id, destinations);
     }
   }
+
+  const draining = returned
+    .filter((p) => isDrainTrigger(byAddr.get(p.address)?.last_quote_liquidity_usd ?? null, p.composition?.quoteLiquidityUsd ?? null))
+    .map((p) => p.address);
+  if (draining.length) await fetchDrainEvents(sql, api, run, draining, opts.log);
 
   run.poolsSeen += returned.length;
   opts.log(`snapshots: ${due.length} devidos, ${returned.length} retornados, ${missing.length} ausentes`);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AMM_DEXES, CURVE_DEXES, ammEntryVerdict, isDue, sampleBucket, tierFor } from "./policy";
+import { AMM_DEXES, CURVE_DEXES, ammEntryVerdict, isDrainTrigger, isDue, sampleBucket, tierFor } from "./policy";
 
 const now = new Date("2026-12-05T12:00:00Z");
 const hoursAgo = (h: number) => new Date(now.getTime() - h * 3_600_000);
@@ -77,6 +77,18 @@ describe("ammEntryVerdict", () => {
   });
   it("não aceita pool sem composição", () => {
     expect(ammEntryVerdict({ quoteTokenAddress: SOL, quoteLiquidityUsd: null })).toBe("no_composition");
+  });
+});
+
+describe("isDrainTrigger", () => {
+  it("dispara em queda de 50% ou mais", () => {
+    expect(isDrainTrigger(20_000, 10_000)).toBe(true);
+    expect(isDrainTrigger(20_000, 10_001)).toBe(false);
+  });
+  it("ignora pools já pequenos e dados ausentes", () => {
+    expect(isDrainTrigger(900, 10)).toBe(false);
+    expect(isDrainTrigger(null, 10)).toBe(false);
+    expect(isDrainTrigger(20_000, null)).toBe(false);
   });
 });
 

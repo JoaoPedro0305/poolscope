@@ -77,6 +77,37 @@ Horizonte h de um pool = `pool_created_at` + h. Se ainda não chegou: NOT_REACHE
 confiança de Wilson 95%. MIGRATED sai do denominador porque a liquidez foi para outro pool. O PoolScope
 sempre mostra o denominador e a contagem de cada estado ao lado da taxa.
 
+### 5.1 Por que só coortes coletadas pelo próprio PoolScope
+
+Coortes do passado não podem ser montadas de forma confiável a partir das listagens da API, porque os
+pools mortos deixam de aparecer. Medição em 02/12/2026 (`scripts/probe-backfill.mts`): pools da
+pumpswap listados pelo `megafilter` numa janela de criação de 2 h, conforme a idade da janela:
+
+| Idade da janela | Pools listados | Com reserve < US$ 100 | Reserve mediana |
+|---|---|---|---|
+| 6 h | 274 | 225 | US$ 0 |
+| 7 dias | 149 | 100 | US$ 1 |
+| 14 dias | 30 | 8 | US$ 1.436 |
+| 30 dias | 10 | 1 | US$ 1.647 |
+
+Uma coorte de 30 dias montada assim mostraria os ~4% que sobraram na listagem, e quase todos com
+liquidez. Por isso, toda taxa de sobrevivência do PoolScope vem de pools registrados **no momento em que
+surgiram** (coleta iniciada em 01/12/2026). Consequências:
+
+- Sobrevivência de 24 h e 7 d disponível a partir das coortes de 01/12.
+- Sobrevivência de 30 d da coorte de 01/12 só existe a partir de 31/12; até lá aparece como pendente,
+  sem estimativa.
+
+`liquidity_events` também não reconstrói o passado: registra adições e retiradas dos provedores, mas
+não o depósito de criação nem as trocas, que também movem o saldo do pool.
+
+### 5.2 Causa da drenagem
+
+Quando o lado da cotação de um pool cai ≥ 50% entre duas observações (partindo de ≥ US$ 1 mil) ou
+fica residual, o coletor busca `liquidity_events` do pool. Uma retirada (`remove`) de tamanho comparável
+à queda indica liquidez retirada pelo provedor. Sem retirada, a queda veio de vendas. Algumas DEXs não
+têm eventos rastreados pela API (ex. orca); nesses casos a causa fica "não determinada".
+
 ## 6. Classificação (Pool Health Analysis)
 
 Não existe score. Cada rótulo vem com a evidência numérica:

@@ -143,6 +143,38 @@ export function normalizeIncludedTokens(included: JsonApiResource[] | undefined)
   return out;
 }
 
+export interface NormalizedLiquidityEvent {
+  id: string;
+  blockTimestamp: Date;
+  kind: string;
+  baseTokenAmount: number | null;
+  quoteTokenAmount: number | null;
+  basePriceUsd: number | null;
+  quotePriceUsd: number | null;
+  valueUsd: number | null;
+  txHash: string | null;
+  fromAddress: string | null;
+}
+
+/** Evento de adição/retirada de liquidez (endpoint liquidity_events). */
+export function normalizeLiquidityEvent(r: JsonApiResource): NormalizedLiquidityEvent | null {
+  const a = obj(r.attributes);
+  const ts = date(a.block_timestamp);
+  if (!r.id || !ts || typeof a.kind !== "string") return null;
+  return {
+    id: r.id,
+    blockTimestamp: ts,
+    kind: a.kind,
+    baseTokenAmount: num(a.base_token_amount),
+    quoteTokenAmount: num(a.quote_token_amount),
+    basePriceUsd: num(a.base_token_price_in_usd),
+    quotePriceUsd: num(a.quote_token_price_in_usd),
+    valueUsd: num(a.volume_in_usd),
+    txHash: typeof a.tx_hash === "string" ? a.tx_hash : null,
+    fromAddress: typeof a.tx_from_address === "string" ? a.tx_from_address : null,
+  };
+}
+
 /** Substitui endereços base58 por :addr para agregar o consumo por endpoint. */
 export function endpointTemplate(path: string): string {
   return path.replace(/[1-9A-HJ-NP-Za-km-z]{32,44}(,[1-9A-HJ-NP-Za-km-z]{32,44})*/g, ":addr");

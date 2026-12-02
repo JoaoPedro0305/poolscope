@@ -154,6 +154,12 @@ Limite: o histórico só cobre pools acompanhados (≥ US$ 12,5 mil reais na ent
 retirada registrada pode ter retirado de pools menores. Uma carteira listada retirou liquidez; isso é
 registro do que aconteceu, não afirmação sobre intenção.
 
+Usos do mesmo histórico: **Live Warnings** (`/live`) lista pools ativos cujo desenvolvedor tem
+retirada anterior. **Check a Wallet** (`/wallet`) lê os tokens Solana de uma carteira em
+`/onchain/wallets/{address}/balances?networks=solana` (cache de 5 min, endereço não é guardado) e
+marca cada token cujo desenvolvedor já retirou liquidez ou cujo pool já foi drenado. Conectar a
+carteira só compartilha o endereço público; nada é assinado.
+
 ## 6. Classificação (Pool Health Analysis)
 
 Não existe score. Cada rótulo vem com a evidência numérica:

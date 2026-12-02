@@ -83,6 +83,11 @@ triggers a collector every 10 minutes that:
 - reads `/onchain/networks/solana/tokens/{address}/info` for every tracked token, whose
   `developer_address` is the basis of the early warning.
 
+The app itself calls `/onchain/wallets/{address}/balances?networks=solana` for Check a Wallet: a
+user pastes an address or connects Phantom (only the public address is shared), and PoolScope flags
+each token whose developer pulled liquidity before or whose pool is already drained. Live Warnings
+lists active pools whose developer already pulled from an earlier pool.
+
 All calls go through one server-side client with rate limiting, retries, caching and request logging.
 About 3,700 calls had been used by December 2.
 

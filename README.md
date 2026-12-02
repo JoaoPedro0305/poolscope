@@ -46,6 +46,11 @@ Every pull on the site links to its transaction on Solscan, so each number can b
   liquidity from earlier pools, and shows verifiable liquidity, drain cause and token signals.
 - **Share the check.** Every pool link has a preview card, and `/api/actions/pool/<address>` is a
   Solana Action, so the same link renders as a Blink in Blink-aware clients.
+- **Watch live launches.** `/live` lists active pools whose developer already pulled liquidity
+  from an earlier pool, newest first, with how the developer's earlier pools ended.
+- **Check your own wallet.** `/wallet` reads a Solana wallet's tokens (paste an address or connect
+  Phantom, which only shares the public address) and flags each token whose developer pulled before
+  or whose pool is already drained.
 - **Follow the serial pullers.** `/pullers` ranks the wallets behind repeated pulls, with the pools
   each one launched.
 
@@ -110,6 +115,7 @@ backoff, caches, de-duplicates in-flight requests and logs every call to the dat
 | `GET /onchain/networks/solana/pools/{address}` | Confirming a pool is gone (404) before calling it unavailable |
 | `GET /onchain/networks/solana/pools/{address}/liquidity_events` | Attributing drains to provider withdrawals or sell-offs, and identifying the wallet that pulled |
 | `GET /onchain/networks/solana/tokens/{address}/info` | Token developer (`developer_address`), holders, mint/freeze authority; the basis of the early warning |
+| `GET /onchain/wallets/{address}/balances?networks=solana` | Check a Wallet: the tokens a Solana wallet holds, cross-checked against PoolScope's records (cached 5 min, nothing stored) |
 
 Endpoint behaviour we relied on was measured, not assumed; the probe scripts are in `scripts/`
 (`probe.ts`, `probe2.ts`, `probe-backfill.mts`, `probe-events-depth.mts`, `probe-megafilter-timing.mts`).

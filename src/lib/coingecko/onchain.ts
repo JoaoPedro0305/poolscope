@@ -41,6 +41,25 @@ export interface JsonApiOne<A = Record<string, unknown>> {
 
 const n = (path: string) => `/onchain/networks/${NETWORK}${path}`;
 
+export interface WalletBalance {
+  network: string;
+  address: string;
+  token_type: string;
+  name: string | null;
+  symbol: string | null;
+  balance: string | null;
+  price_usd: string | null;
+  value_usd: string | null;
+  coingecko_coin_id: string | null;
+}
+
+export interface WalletBalancesAttributes {
+  wallet_address: string;
+  total_value_usd: string | null;
+  total_holdings: number | null;
+  balances: WalletBalance[];
+}
+
 export function onchainApi(client: CoinGeckoClient) {
   return {
     dexes: (page = 1) => client.get<JsonApiList>(n("/dexes"), { query: { page }, ttlMs: 3_600_000 }),
@@ -111,6 +130,13 @@ export function onchainApi(client: CoinGeckoClient) {
     /** Analyst+. */
     topHolders: (address: string) =>
       client.get<JsonApiOne>(n(`/tokens/${assertSolanaAddress(address)}/top_holders`), { ttlMs: 3_600_000 }),
+
+    /** Analyst+. Saldos de tokens de uma carteira em várias redes (inclui Solana). */
+    walletBalances: (wallet: string) =>
+      client.get<JsonApiOne<WalletBalancesAttributes>>(`/onchain/wallets/${assertSolanaAddress(wallet)}/balances`, {
+        query: { networks: NETWORK },
+        ttlMs: 300_000,
+      }),
 
     searchPools: (query: string, page = 1) =>
       client.get<JsonApiList>("/onchain/search/pools", { query: { query: query.slice(0, 100), network: NETWORK, page } }),

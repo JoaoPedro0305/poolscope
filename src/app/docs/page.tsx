@@ -204,6 +204,12 @@ export default function DocsPage() {
               on record may still have pulled from smaller pools. A listed wallet has pulled liquidity; that is a record of what happened on-chain,
               not a claim about intent.
             </p>
+            <p>
+              <strong className="text-ink">Live Warnings</strong> lists active pools whose developer has an earlier pull on record.{" "}
+              <strong className="text-ink">Check a Wallet</strong> reads a wallet&apos;s Solana tokens from <C>/onchain/wallets/&#123;address&#125;/balances</C>{" "}
+              and applies the same history to each token. Connecting a wallet only shares its public address; balances are cached for five
+              minutes and the address is not stored.
+            </p>
           </Section>
 
           <Section id="backfill" title="Why there is no backfill">

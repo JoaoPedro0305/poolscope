@@ -67,12 +67,25 @@ export const CURVE_SAMPLE_MOD = 10;
 /** Liquidez verificável (lado da cotação) abaixo disso: pool vai para o nível "cold". */
 export const DUST_QUOTE_LIQUIDITY_USD = 250;
 
-export type EntryVerdict = "ok" | "quote_not_allowed" | "no_composition" | "below_floor";
+/**
+ * Fração mínima da reserva que precisa estar do lado da cotação na entrada.
+ * Pools AMM recém-criados ficam perto de 0,5. Casos medidos em 02/12/2026: pools
+ * CLMM com 200 SOL ou 15k–100k USDC exatos contra "reservas" de US$ 14 mi a 73 bi
+ * (FDV ≈ reserva, quase sem vendedores) ficaram todos abaixo de 0,08; os legítimos, ~0,5.
+ */
+export const MIN_QUOTE_SHARE_AT_ENTRY = 0.2;
 
-export function ammEntryVerdict(p: { quoteTokenAddress: string | null; quoteLiquidityUsd: number | null }): EntryVerdict {
+export type EntryVerdict = "ok" | "quote_not_allowed" | "no_composition" | "below_floor" | "imbalanced";
+
+export function ammEntryVerdict(p: {
+  quoteTokenAddress: string | null;
+  quoteLiquidityUsd: number | null;
+  reserveUsd?: number | null;
+}): EntryVerdict {
   if (!p.quoteTokenAddress || !(p.quoteTokenAddress in QUOTE_ALLOWLIST)) return "quote_not_allowed";
   if (p.quoteLiquidityUsd === null) return "no_composition";
   if (p.quoteLiquidityUsd < AMM_MIN_QUOTE_LIQUIDITY_USD) return "below_floor";
+  if (p.reserveUsd && p.reserveUsd > 0 && p.quoteLiquidityUsd / p.reserveUsd < MIN_QUOTE_SHARE_AT_ENTRY) return "imbalanced";
   return "ok";
 }
 export const YOUNG_AGE_HOURS = 48;

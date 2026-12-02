@@ -66,6 +66,15 @@ describe("ammEntryVerdict", () => {
     expect(ammEntryVerdict({ quoteTokenAddress: "GiYYKTf8MSMp4CNDDGCpKZsQoC8tuSZnVUZb5TXkCsTo", quoteLiquidityUsd: 1e6 })).toBe("quote_not_allowed");
     expect(ammEntryVerdict({ quoteTokenAddress: null, quoteLiquidityUsd: 1e6 })).toBe("quote_not_allowed");
   });
+  it("rejeita pool desequilibrado mesmo acima do piso", () => {
+    // caso real: NPR/SOL na raydium-clmm, 201 SOL (US$ 14,6k) contra reserve de US$ 147,8 mi
+    expect(ammEntryVerdict({ quoteTokenAddress: SOL, quoteLiquidityUsd: 14_602, reserveUsd: 147_796_021 })).toBe("imbalanced");
+    // caso real legítimo: STONK/SOL, US$ 21,4k de US$ 43k
+    expect(ammEntryVerdict({ quoteTokenAddress: SOL, quoteLiquidityUsd: 21_356, reserveUsd: 43_036 })).toBe("ok");
+  });
+  it("reserve ausente não derruba o pool", () => {
+    expect(ammEntryVerdict({ quoteTokenAddress: SOL, quoteLiquidityUsd: 20_000, reserveUsd: null })).toBe("ok");
+  });
   it("não aceita pool sem composição", () => {
     expect(ammEntryVerdict({ quoteTokenAddress: SOL, quoteLiquidityUsd: null })).toBe("no_composition");
   });

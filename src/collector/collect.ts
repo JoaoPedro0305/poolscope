@@ -36,6 +36,7 @@ interface RunState {
   errors: string[];
   poolsSeen: number;
   poolsNew: number;
+  entryVerdicts?: Record<string, number>;
 }
 
 const isPool = (p: NormalizedPool | null): p is NormalizedPool => !!p;
@@ -173,13 +174,19 @@ async function discover(sql: postgres.Sql, api: OnchainApi, run: RunState, opts:
     quote_not_allowed: 0,
     no_composition: 0,
     below_floor: 0,
+    imbalanced: 0,
     not_returned: candidates.length - verified.length,
   };
   const accepted = verified.filter((p) => {
-    const v = ammEntryVerdict({ quoteTokenAddress: p.quoteTokenAddress, quoteLiquidityUsd: p.composition?.quoteLiquidityUsd ?? null });
+    const v = ammEntryVerdict({
+      quoteTokenAddress: p.quoteTokenAddress,
+      quoteLiquidityUsd: p.composition?.quoteLiquidityUsd ?? null,
+      reserveUsd: p.reserveUsd,
+    });
     verdicts[v]++;
     return v === "ok";
   });
+  run.entryVerdicts = verdicts;
   run.poolsNew += await insertNewPools(sql, accepted, "amm", now, run.id);
 
   // B. Amostra sistemática de curvas de launchpad (página mais recente)
@@ -195,7 +202,8 @@ async function discover(sql: postgres.Sql, api: OnchainApi, run: RunState, opts:
 
   opts.log(
     `descoberta: ${candidates.length} candidatos AMM → ${accepted.length} aceitos ` +
-      `(abaixo do piso: ${verdicts.below_floor}, cotação fora da lista: ${verdicts.quote_not_allowed}, ` +
+      `(abaixo do piso: ${verdicts.below_floor}, desequilibrados: ${verdicts.imbalanced}, ` +
+      `cotação fora da lista: ${verdicts.quote_not_allowed}, ` +
       `sem composição: ${verdicts.no_composition}, não retornados: ${verdicts.not_returned}); ` +
       `${sampled.length} curvas amostradas`,
   );
@@ -210,7 +218,7 @@ interface DueRow {
 async function snapshots(sql: postgres.Sql, api: OnchainApi, run: RunState, opts: Required<CollectOptions>, now: Date) {
   const due = await sql<DueRow[]>`
     select address, universe, missing_streak from pools
-    where unavailable_at is null and (
+    where unavailable_at is null and excluded_reason is null and (
       last_seen_at is null
       or (tier = 'young'  and last_seen_at <= ${new Date(now.getTime() - SNAPSHOT_INTERVAL_MIN.young * 60_000)})
       or (tier = 'mature' and last_seen_at <= ${new Date(now.getTime() - SNAPSHOT_INTERVAL_MIN.mature * 60_000)})
@@ -424,7 +432,8 @@ export async function collectOnce(
       finished_at = now(), status = ${status}, api_calls = ${apiRows.length},
       pools_seen = ${run.poolsSeen}, pools_new = ${run.poolsNew},
       errors = ${run.errors.length}, error_sample = ${run.errors.slice(0, 5).join(" | ") || null},
-      db_bytes = ${Number(bytes)}, snapshots_pruned = ${pruned}
+      db_bytes = ${Number(bytes)}, snapshots_pruned = ${pruned},
+      entry_verdicts = ${run.entryVerdicts ? sql.json(run.entryVerdicts) : null}
     where id = ${run.id}`;
   opts.log(
     `rodada ${run.id}: ${status}, ${apiRows.length} chamadas, ${run.poolsNew} pools novos, ` +

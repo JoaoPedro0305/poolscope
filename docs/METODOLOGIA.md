@@ -1,0 +1,94 @@
+# Metodologia do PoolScope
+
+Este documento é a referência dos números que o PoolScope mostra. O código correspondente está em
+`src/lib/analytics` (cálculos) e `src/collector/policy.ts` (critérios de coleta).
+
+## 1. Liquidez verificável
+
+`reserve_in_usd` (CoinGecko/GeckoTerminal) soma os dois lados do pool, e o token base é avaliado pelo
+preço do próprio pool. Um token sem mercado externo pode, assim, "valer" milhões. Na primeira coleta
+(02/12/2026) havia pools com US$ 167 mil de reserve e US$ 1,4 mil em SOL, e pools com até US$ 73 bilhões
+de reserve contra 15 mil USDC.
+
+O PoolScope usa como liquidez o **lado da moeda de cotação** (`include_composition=true`):
+
+- `quote_liquidity_usd`: valor em USD do lado da cotação.
+- `quote_balance`: saldo em unidades (SOL, USDC, USDT). **É a métrica padrão de variação e retenção**,
+  porque não muda quando o preço do SOL muda.
+
+Moedas de cotação aceitas: SOL, USDC e USDT.
+
+## 2. Universo
+
+| Universo | Como entra |
+|---|---|
+| `amm` | Pool criado em DEX AMM/CLMM/DLMM; megafilter com reserve ≥ US$ 25 mil como pré-filtro; na composição atual, cotação em SOL/USDC/USDT, lado da cotação ≥ US$ 12,5 mil e ≥ 20% da reserve. |
+| `curve_sample` | 1 em cada 10 curvas de launchpad (pump.fun, letsbonk, meteora-dbc…), escolhidas por hash do endereço (amostragem sistemática, independente da ordem e do horário). |
+| `migrated` | Pool de destino de uma curva da amostra que graduou. |
+
+Pools que entraram e depois foram identificados como liquidez fabricada ficam no banco com
+`excluded_reason` e saem de todas as análises. Cada rodada registra quantos candidatos foram rejeitados
+e por qual critério (`collection_runs.entry_verdicts`).
+
+**Viés declarado:** as conclusões valem para pools que nasceram com pelo menos US$ 12,5 mil de liquidez
+real. Elas não descrevem os milhares de pools minúsculos criados por dia.
+
+## 3. Frequência de observação
+
+| Nível | Quando | Intervalo |
+|---|---|---|
+| young | < 48 h de vida | 1 h |
+| mature | demais | 3 h |
+| cold | lado da cotação < US$ 250, ou curva já graduada | 12 h |
+
+Depois de 7 dias fica 1 snapshot por pool por dia (o primeiro do dia UTC). Agendamentos podem atrasar
+alguns minutos; por isso toda comparação usa uma tolerância (seção 5).
+
+## 4. Indicadores
+
+| Indicador | Fórmula | Não calculado quando |
+|---|---|---|
+| Liquidity Change (janela J) | (L_t − L_{t−J}) / L_{t−J} × 100 | base 0, falta observação perto de t−J, última observação com mais de 4 h |
+| Liquidity Retention | L_t / L_inicial × 100 | inicial ausente ou 0 |
+| Liquidity Decay (janela J) | regressão de ln(L) no tempo → (e^b − 1) × 100 % por dia; acompanha r² e nº de pontos | < 3 pontos com L > 0 ou pontos cobrindo < 25% da janela |
+| Volume/Liquidity Ratio | volume 24 h ÷ lado da cotação em USD | lado da cotação 0 ou ausente |
+| Idade | agora − `pool_created_at` | data ausente ou no futuro |
+
+L = saldo da cotação em unidades, salvo indicação em contrário. Toda variação percentual mostrada vem com
+a janela. Volume/liquidez alto indica giro alto; **não** indica manipulação nem risco por si só.
+
+## 5. Estados e sobrevivência
+
+Estado de um pool num instante t, usando a observação mais próxima de t dentro da tolerância
+(10% do horizonte, mínimo 30 min):
+
+| Estado | Regra (na ordem) |
+|---|---|
+| MIGRATED | curva de launchpad concluída antes de t |
+| UNAVAILABLE | ausente do `pools/multi` em 3 coletas seguidas **e** 404 no endpoint individual, antes de t |
+| UNKNOWN | nenhuma observação dentro da tolerância, ou observação sem composição/transações |
+| DRAINED | lado da cotação < US$ 250, ou saldo da cotação < 5% do inicial |
+| DORMANT | liquidez presente e 0 transações em 24 h |
+| ACTIVE | liquidez presente e ≥ 1 transação em 24 h |
+
+Horizonte h de um pool = `pool_created_at` + h. Se ainda não chegou: NOT_REACHED.
+
+**Taxa de sobrevivência(h) = ACTIVE ÷ (coorte − UNKNOWN − NOT_REACHED − MIGRATED)**, com intervalo de
+confiança de Wilson 95%. MIGRATED sai do denominador porque a liquidez foi para outro pool. O PoolScope
+sempre mostra o denominador e a contagem de cada estado ao lado da taxa.
+
+## 6. Classificação (Pool Health Analysis)
+
+Não existe score. Cada rótulo vem com a evidência numérica:
+
+| Rótulo | Critério |
+|---|---|
+| Stable Liquidity | \|variação 24 h\| ≤ 10% |
+| Growing Liquidity | variação 24 h > +10% |
+| Declining Liquidity | variação 24 h < −10% |
+| High Liquidity Decay | decay 7 d ≤ −20%/dia com r² ≥ 0,5 |
+| High Activity | volume 24 h ≥ 2× o lado da cotação |
+| Low Activity | < 10 transações em 24 h |
+| Insufficient Data | sem variação de 24 h nem tendência de 7 d |
+
+Nenhum rótulo afirma que um pool é seguro ou que um token é legítimo.

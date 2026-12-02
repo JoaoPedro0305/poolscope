@@ -21,18 +21,33 @@ public listings quietly drop pools once they die (measured below), so it cannot 
 
 ## What PoolScope found
 
-Snapshot of December 2, 2026, 16:00 UTC (the live app updates these numbers):
+Snapshot of December 2, 2026, 21:30 UTC (the live app updates these numbers):
 
-- 1,016 new AMM pools opened with at least **$12.5k of real quote-side liquidity** (SOL, USDC or USDT).
-- 771 of them are already drained.
-- In **723 of those 771 the liquidity provider withdrew the money** (on-chain `remove` events); 45
-  were sold down and 3 could not be attributed.
+- 1,344 new AMM pools opened with at least **$12.5k of real quote-side liquidity** (SOL, USDC or USDT).
+- 1,092 of them are already drained. In **1,029 the liquidity provider withdrew the money** (on-chain
+  `remove` events); 59 were sold down and 4 could not be attributed.
 - Median time from pool creation to that withdrawal: **35 minutes on PumpSwap** and **9 minutes on
   Meteora DAMM v2**.
-- A Kaplan–Meier estimate puts the share of pools whose liquidity has **not** been pulled at 18%
-  (95% CI 16–21%) one hour after creation and 7% (6–9%) after 24 hours.
+- **It is a small group doing it.** Those 1,029 pulls came from 431 wallets, and **38 of them account
+  for half**. One wallet pulled 42 pools in a day and a half, relaunching the same token name every
+  half hour.
+- **The puller is the token's own developer** in 755 of the 758 pulls where both are known (CoinGecko
+  token info `developer_address`), which is visible the moment a pool appears.
+- **That history predicts the next pull.** For pools whose developer had already pulled liquidity
+  before launch, only **16%** still had their liquidity one hour after creation and **2%** after six
+  hours. For developers with no earlier pull on record: **42%** and **22%** (Kaplan–Meier with delayed
+  entry, 95% intervals in the app).
 
 Every pull on the site links to its transaction on Solscan, so each number can be checked by hand.
+
+## What you can do with it
+
+- **Check a pool before buying into it.** A pool page warns when the token's developer has pulled
+  liquidity from earlier pools, and shows verifiable liquidity, drain cause and token signals.
+- **Share the check.** Every pool link has a preview card, and `/api/actions/pool/<address>` is a
+  Solana Action, so the same link renders as a Blink in Blink-aware clients.
+- **Follow the serial pullers.** `/pullers` ranks the wallets behind repeated pulls, with the pools
+  each one launched.
 
 ## How it works
 
@@ -93,7 +108,8 @@ backoff, caches, de-duplicates in-flight requests and logs every call to the dat
 | `GET /onchain/pools/megafilter` | Discovering new pools by DEX and age; sampling launchpad curves |
 | `GET /onchain/networks/solana/pools/multi/{addresses}` | Batch readings (50 per call) with `include_composition=true` and token metadata |
 | `GET /onchain/networks/solana/pools/{address}` | Confirming a pool is gone (404) before calling it unavailable |
-| `GET /onchain/networks/solana/pools/{address}/liquidity_events` | Attributing drains to provider withdrawals or sell-offs |
+| `GET /onchain/networks/solana/pools/{address}/liquidity_events` | Attributing drains to provider withdrawals or sell-offs, and identifying the wallet that pulled |
+| `GET /onchain/networks/solana/tokens/{address}/info` | Token developer (`developer_address`), holders, mint/freeze authority; the basis of the early warning |
 
 Endpoint behaviour we relied on was measured, not assumed; the probe scripts are in `scripts/`
 (`probe.ts`, `probe2.ts`, `probe-backfill.mts`, `probe-events-depth.mts`, `probe-megafilter-timing.mts`).
@@ -102,9 +118,14 @@ Results are recorded in [`docs/PLANO-TECNICO.md`](docs/PLANO-TECNICO.md).
 ## How Solana is used
 
 PoolScope is built entirely on Solana on-chain data: Solana DEX pools (PumpSwap, Meteora, Raydium,
-Orca and others), their token reserves, trades counts and the liquidity add/remove transactions behind
-each drain. Pool pages link every pool to GeckoTerminal and Solscan, and every liquidity event to its
-Solana transaction, so a reader can verify a pull on-chain.
+Orca and others), their token reserves, trades counts, the liquidity add/remove transactions behind
+each drain, and the wallets that sent them. Pool pages link every pool to GeckoTerminal and Solscan,
+every liquidity event to its Solana transaction, and every serial puller to its Solscan account.
+
+Each pool is also exposed as a **Solana Action** (`/api/actions/pool/<address>`, spec 2.4, with
+`actions.json` mapping `/pools/*` to it). In a Blink-aware client the pool link becomes a Blink showing
+the pool's card and early warning, with buttons to open the full analysis or check another pool
+address. The Action signs nothing; it routes people to the evidence.
 
 ## Screenshots
 
@@ -146,8 +167,10 @@ can read and cannot write.
 ```
 src/lib/coingecko/   API client and endpoint helpers
 src/lib/analytics/   metrics, survival states, Kaplan–Meier, labels (pure functions + tests)
-src/collector/       discovery, readings, drain attribution, entry rules
-src/app/             Next.js pages: overview, explore, pool, rankings, survival, compare, docs
+src/collector/       discovery, readings, drain attribution, token info, entry rules
+src/app/             Next.js pages: overview, explore, pool, rankings, survival, pullers, compare, docs
+src/app/api/         Solana Action (Blink) and share-card image routes
+video/               demo video build (narration, cards, frame renderer)
 db/migrations/       schema, metric functions, scheduler, read-only role
 docs/                technical plan, methodology, screenshots
 ```

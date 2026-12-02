@@ -134,6 +134,26 @@ Achado de 02/12/2026 (834 pools AMM): 616 drenados, 581 deles por retirada do pr
 35 min até a retirada na PumpSwap e 8 min na Meteora DAMM v2; só 18% (IC 15–22%) seguiam sem retirada
 1 hora após a criação.
 
+### 5.4 Histórico do desenvolvedor (aviso antecipado)
+
+Para cada pool acompanhado, o coletor lê `/tokens/{address}/info` do token base e guarda o
+`developer_address`. A carteira que retirou a liquidez é o primeiro evento `remove` do pool. Em
+02/12/2026 as duas coincidiram em 755 das 758 retiradas em que ambas eram conhecidas, e 38 das 431
+carteiras responderam por metade das 1.029 retiradas.
+
+O histórico de um pool conta os outros pools do mesmo desenvolvedor que foram esvaziados pelo
+provedor **antes da criação deste pool** (`refresh_developer_metrics()`); nada posterior ao
+lançamento entra. A página Serial Pullers compara dois grupos por Kaplan–Meier com entrada atrasada:
+desenvolvedor com retirada anterior × desenvolvedor sem retirada registrada. Pools cujo
+desenvolvedor a API não informa ficam fora dos dois grupos.
+
+Resultado em 02/12/2026: 1 h após a criação, 16% (IC 13–20%) dos pools do primeiro grupo seguiam sem
+retirada, contra 42% (36–48%) do segundo; após 6 h, 2% contra 22%.
+
+Limite: o histórico só cobre pools acompanhados (≥ US$ 12,5 mil reais na entrada). Uma carteira sem
+retirada registrada pode ter retirado de pools menores. Uma carteira listada retirou liquidez; isso é
+registro do que aconteceu, não afirmação sobre intenção.
+
 ## 6. Classificação (Pool Health Analysis)
 
 Não existe score. Cada rótulo vem com a evidência numérica:

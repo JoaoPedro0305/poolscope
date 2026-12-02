@@ -51,6 +51,7 @@ const TOC = [
   ["indicators", "Indicators"],
   ["states", "States and survival"],
   ["pulls", "Liquidity pulls"],
+  ["developers", "Developer history"],
   ["backfill", "Why there is no backfill"],
   ["labels", "Pool Health Analysis"],
   ["api", "How the CoinGecko API is used"],
@@ -186,6 +187,25 @@ export default function DocsPage() {
             </p>
           </Section>
 
+          <Section id="developers" title="Developer history">
+            <p>
+              For every tracked pool PoolScope reads the token&apos;s <C>developer_address</C> from the CoinGecko token info endpoint, and records
+              which wallet sent the first remove event of each pulled pool. On December 2 the two matched in 755 of the 758 pulls where both were
+              known.
+            </p>
+            <p>
+              A pool&apos;s <strong className="text-ink">developer history</strong> counts the other tracked pools of the same developer that were
+              pulled <em>before this pool was created</em>. Nothing after the launch is used, so the split is available the moment the pool appears.
+              The Serial Pullers page compares the two groups with Kaplan–Meier curves (delayed entry, as above); pools whose developer the API does
+              not report are left out of both groups.
+            </p>
+            <p>
+              A developer&apos;s history only covers pools PoolScope tracks, which opened with at least $12.5k of real liquidity. A wallet with no pull
+              on record may still have pulled from smaller pools. A listed wallet has pulled liquidity; that is a record of what happened on-chain,
+              not a claim about intent.
+            </p>
+          </Section>
+
           <Section id="backfill" title="Why there is no backfill">
             <p>
               It would be convenient to build October and November cohorts from the API. We measured why that would mislead: for a 2-hour creation
@@ -221,7 +241,8 @@ export default function DocsPage() {
                 [<C key="a">/onchain/pools/megafilter</C>, "Discovering new pools by DEX and creation time; launchpad curve sampling"],
                 [<C key="b">/onchain/networks/solana/pools/multi/…</C>, "Batch readings, 50 pools per call, with include_composition"],
                 [<C key="c">/onchain/networks/solana/pools/…</C>, "Confirming a pool is gone (404) before calling it unavailable"],
-                [<C key="d">/onchain/networks/solana/pools/…/liquidity_events</C>, "Explaining drains: provider withdrawal or sell-off"],
+                [<C key="d">/onchain/networks/solana/pools/…/liquidity_events</C>, "Explaining drains: provider withdrawal or sell-off, and who pulled"],
+                [<C key="e">/onchain/networks/solana/tokens/…/info</C>, "Token developer, holders and authorities: the early warning"],
               ]}
             />
             <p>

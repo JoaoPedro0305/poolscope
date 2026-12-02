@@ -22,9 +22,25 @@ import {
   type TooltipContentProps,
   type TooltipValueType,
 } from "recharts";
-import { fmtCompact, fmtUsd } from "@/lib/format";
+import { fmtCompact, fmtNum, fmtUsd } from "@/lib/format";
 
 type TP = TooltipContentProps<TooltipValueType, string | number>;
+
+/**
+ * Formatos por nome: componentes de servidor não podem passar funções para
+ * componentes de cliente, então a escolha do formato viaja como string.
+ */
+export type ValueFormat = "usd" | "amount" | "price";
+export type TimeFormat = "hour";
+
+const VALUE_FORMATS: Record<ValueFormat, (v: number) => string> = {
+  usd: (v) => fmtUsd(v),
+  amount: (v) => fmtNum(v, Math.abs(v) < 100 ? 2 : 0),
+  price: (v) => (v !== 0 && Math.abs(v) < 0.01 ? v.toExponential(2) : `$${v.toFixed(4)}`),
+};
+const TIME_FORMATS: Record<TimeFormat, (v: string) => string> = {
+  hour: (v) => v.slice(5, 13).replace("T", " ") + "h",
+};
 
 const AXIS = { stroke: "var(--axis)", tick: { fill: "var(--muted)", fontSize: 11 }, tickLine: false } as const;
 const GRID = { stroke: "var(--grid)", strokeDasharray: "0", vertical: false } as const;
@@ -85,7 +101,8 @@ export interface StackSeries {
   color: string;
 }
 
-export function StackedBars({ data, x, series, height = 220, xFormat }: { data: Row[]; x: string; series: StackSeries[]; height?: number; xFormat?: (v: string) => string }) {
+export function StackedBars({ data, x, series, height = 220, xFormat: xFormatName }: { data: Row[]; x: string; series: StackSeries[]; height?: number; xFormat?: TimeFormat }) {
+  const xFormat = xFormatName ? TIME_FORMATS[xFormatName] : undefined;
   return (
     <div style={{ height }}>
       <ResponsiveContainer width="100%" height="100%">
@@ -185,10 +202,11 @@ export function TimeArea({
   data: { t: number; [k: string]: number | null }[];
   y: string;
   yLabel: string;
-  format: (v: number) => string;
+  format: ValueFormat;
   height?: number;
   color?: string;
 }) {
+  const fmtV = VALUE_FORMATS[format];
   const fmtT = (t: number) => new Date(t).toISOString().slice(5, 16).replace("T", " ");
   return (
     <div style={{ height }}>
@@ -196,7 +214,7 @@ export function TimeArea({
         <AreaChart data={data} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
           <CartesianGrid {...GRID} />
           <XAxis dataKey="t" type="number" domain={["dataMin", "dataMax"]} scale="time" {...AXIS} tickFormatter={fmtT} minTickGap={48} />
-          <YAxis {...AXIS} axisLine={false} tickFormatter={(v) => format(Number(v))} width={64} />
+          <YAxis {...AXIS} axisLine={false} tickFormatter={(v) => fmtV(Number(v))} width={64} />
           <Tooltip
             cursor={{ stroke: "var(--axis)" }}
             content={(p: TP) =>
@@ -204,7 +222,7 @@ export function TimeArea({
                 <Box>
                   <div className="text-muted">{fmtT(Number(p.label))} UTC</div>
                   <div className="num mt-0.5 text-ink">
-                    {p.payload[0].value === null ? "–" : format(Number(p.payload[0].value))} <span className="text-muted">{yLabel}</span>
+                    {p.payload[0].value === null ? "–" : fmtV(Number(p.payload[0].value))} <span className="text-muted">{yLabel}</span>
                   </div>
                 </Box>
               ) : null

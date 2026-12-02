@@ -201,18 +201,18 @@ export default async function PoolPage({ params }: Params) {
 
         <div className="grid gap-6 lg:col-span-3">
           <Panel title={`Quote-side balance (${quoteSym})`} subtitle="The liquidity measure used for change, retention and decay. Unaffected by the SOL price.">
-            {series.length > 1 ? <TimeArea data={series} y="bal" yLabel={quoteSym} format={(v) => fmtNum(v, v < 100 ? 2 : 0)} /> : <Empty>Needs at least two readings.</Empty>}
+            {series.length > 1 ? <TimeArea data={series} y="bal" yLabel={quoteSym} format="amount" /> : <Empty>Needs at least two readings.</Empty>}
           </Panel>
           <Panel title="Verifiable liquidity (USD)" subtitle="Same quote side, valued in USD at each reading.">
-            {series.length > 1 ? <TimeArea data={series} y="usd" yLabel="USD" format={(v) => fmtUsd(v)} color="var(--series-3)" /> : <Empty>Needs at least two readings.</Empty>}
+            {series.length > 1 ? <TimeArea data={series} y="usd" yLabel="USD" format="usd" color="var(--series-3)" /> : <Empty>Needs at least two readings.</Empty>}
           </Panel>
         </div>
 
         <Panel className="lg:col-span-3" title="24h volume at each reading">
-          {series.length > 1 ? <TimeArea data={series} y="vol" yLabel="USD" format={(v) => fmtUsd(v)} color="var(--series-2)" height={180} /> : <Empty>Needs at least two readings.</Empty>}
+          {series.length > 1 ? <TimeArea data={series} y="vol" yLabel="USD" format="usd" color="var(--series-2)" height={180} /> : <Empty>Needs at least two readings.</Empty>}
         </Panel>
         <Panel className="lg:col-span-2" title={`${pool.base_symbol ?? "Base token"} price (USD)`}>
-          {series.length > 1 ? <TimeArea data={series} y="price" yLabel="USD" format={(v) => (v < 0.01 ? v.toExponential(2) : `$${v.toFixed(4)}`)} color="var(--series-4)" height={180} /> : <Empty>Needs at least two readings.</Empty>}
+          {series.length > 1 ? <TimeArea data={series} y="price" yLabel="USD" format="price" color="var(--series-4)" height={180} /> : <Empty>Needs at least two readings.</Empty>}
         </Panel>
 
         <Panel className="lg:col-span-5" title="Liquidity events" subtitle="LP adds and removes, fetched when the quote side fell by half between readings. A large remove points to liquidity pulled by the provider; no remove means it was sold down.">

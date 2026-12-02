@@ -42,7 +42,7 @@ function T({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
   );
 }
 
-const C = ({ children }: { children: ReactNode }) => <code className="rounded bg-surface-3 px-1 py-0.5 font-mono text-[13px] text-ink">{children}</code>;
+const C = ({ children }: { children: ReactNode }) => <code className="break-words rounded bg-surface-3 px-1 py-0.5 font-mono text-[13px] text-ink">{children}</code>;
 
 const TOC = [
   ["liquidity", "Verifiable liquidity"],
@@ -72,7 +72,7 @@ export default function DocsPage() {
             ))}
           </ul>
         </nav>
-        <article className="max-w-3xl">
+        <article className="min-w-0 max-w-3xl">
           <Section id="liquidity" title="Verifiable liquidity">
             <p>
               The API field <C>reserve_in_usd</C> adds up both sides of a pool and values the base token at the pool&apos;s own price. A token

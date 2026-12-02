@@ -48,7 +48,7 @@ export default async function OverviewPage() {
               <StackedBars
                 data={o.intake}
                 x="hour"
-                xFormat={(v) => v.slice(5, 13).replace("T", " ") + "h"}
+                xFormat="hour"
                 series={[
                   { key: "accepted", label: "Accepted", color: "var(--series-1)" },
                   { key: "belowFloor", label: "Quote side < $12.5k", color: "var(--series-2)" },

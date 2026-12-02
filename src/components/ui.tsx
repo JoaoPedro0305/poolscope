@@ -46,7 +46,7 @@ export function Panel({
   action?: ReactNode;
 }) {
   return (
-    <section className={`rounded-lg border border-line bg-surface ${className}`}>
+    <section className={`min-w-0 rounded-lg border border-line bg-surface ${className}`}>
       {(title || action) && (
         <div className="flex items-start justify-between gap-4 px-4 pt-4 sm:px-5">
           <div>

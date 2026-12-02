@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { date, endpointTemplate, num, normalizeIncludedTokens, normalizeLiquidityEvent, normalizePool, stripNetworkPrefix } from "./normalize";
+import { date, endpointTemplate, num, normalizeIncludedTokens, normalizeLiquidityEvent, normalizePool, normalizeTokenInfo, stripNetworkPrefix } from "./normalize";
 
 const POOL = {
   id: "solana_GiYYKTf8MSMp4CNDDGCpKZsQoC8tuSZnVUZb5TXkCsTo",
@@ -159,6 +159,35 @@ describe("normalizeLiquidityEvent", () => {
   it("descarta evento sem data ou tipo", () => {
     expect(normalizeLiquidityEvent({ id: "x", type: "liquidity_event", attributes: { kind: "add" } })).toBeNull();
     expect(normalizeLiquidityEvent({ id: "x", type: "liquidity_event", attributes: { block_timestamp: "2026-12-01T00:00:00Z" } })).toBeNull();
+  });
+});
+
+describe("normalizeTokenInfo", () => {
+  it("lê o desenvolvedor e os sinais de segurança", () => {
+    const t = normalizeTokenInfo({
+      id: "solana_FagVnjNQhXYEhQbG9sTNwx7cmAKC2egvFssgt6Cgzytq",
+      type: "token",
+      attributes: {
+        address: "FagVnjNQhXYEhQbG9sTNwx7cmAKC2egvFssgt6Cgzytq",
+        developer_address: "5Vru1ChQNwU4NUK6iL4jwxfRZpGqRxD3KYPGc9eFgUUf",
+        developer_holding_percentage: "0.0",
+        gt_score: 47.74,
+        holders: { count: 1234 },
+        mint_authority: "no",
+        freeze_authority: "no",
+        is_honeypot: "unknown",
+      },
+    })!;
+    expect(t.developerAddress).toBe("5Vru1ChQNwU4NUK6iL4jwxfRZpGqRxD3KYPGc9eFgUUf");
+    expect(t.developerHoldingPercentage).toBe(0);
+    expect(t.holdersCount).toBe(1234);
+    expect(t.isHoneypot).toBeNull();
+  });
+  it("campos ausentes ficam nulos", () => {
+    const t = normalizeTokenInfo({ id: "solana_FagVnjNQhXYEhQbG9sTNwx7cmAKC2egvFssgt6Cgzytq", type: "token", attributes: {} })!;
+    expect(t.address).toBe("FagVnjNQhXYEhQbG9sTNwx7cmAKC2egvFssgt6Cgzytq");
+    expect(t.developerAddress).toBeNull();
+    expect(t.holdersCount).toBeNull();
   });
 });
 

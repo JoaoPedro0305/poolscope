@@ -12,6 +12,7 @@ import {
   normalizeIncludedTokens,
   normalizeLiquidityEvent,
   normalizePool,
+  normalizeTokenInfo,
   type NormalizedPool,
   type NormalizedToken,
 } from "@/lib/normalize";
@@ -441,6 +442,52 @@ async function snapshots(sql: postgres.Sql, api: OnchainApi, run: RunState, opts
   opts.log(`snapshots: ${due.length} devidos, ${returned.length} retornados, ${missing.length} ausentes`);
 }
 
+/** Token info (desenvolvedor, sinais de segurança) por rodada; novos pools primeiro, depois pendências. */
+export const TOKEN_INFO_PER_RUN = Number(process.env.TOKEN_INFO_PER_RUN) || 120;
+
+/**
+ * Busca /tokens/{address}/info dos tokens base de pools AMM e migrados que ainda não têm.
+ * O developer_address permite avisar sobre um pool novo antes de qualquer retirada.
+ */
+async function enrichTokens(sql: postgres.Sql, api: OnchainApi, run: RunState, log: (m: string) => void) {
+  const pending = await sql<{ address: string }[]>`
+    select t.address from tokens t
+    where t.info_updated_at is null
+      and exists (select 1 from pools p where p.base_token_address = t.address
+                  and p.universe in ('amm', 'migrated') and p.excluded_reason is null)
+    order by (select max(p.first_seen_at) from pools p where p.base_token_address = t.address) desc
+    limit ${TOKEN_INFO_PER_RUN}`;
+  let ok = 0;
+  for (const group of chunk(pending.map((p) => p.address), 8)) {
+    const results = await Promise.allSettled(group.map((a) => api.tokenInfo(a)));
+    for (let i = 0; i < results.length; i++) {
+      const r = results[i];
+      if (r.status === "rejected") {
+        if (r.reason instanceof CoinGeckoError && r.reason.isNotFound) {
+          await sql`update tokens set info_updated_at = now() where address = ${group[i]}`;
+        } else run.errors.push(`token info ${group[i]}: ${String(r.reason).slice(0, 160)}`);
+        continue;
+      }
+      const t = normalizeTokenInfo(r.value.data);
+      if (!t) continue;
+      await sql`
+        update tokens set
+          developer_address = ${t.developerAddress},
+          developer_holding_percentage = ${t.developerHoldingPercentage},
+          gt_score = ${t.gtScore},
+          holders_count = ${t.holdersCount},
+          mint_authority = ${t.mintAuthority},
+          freeze_authority = ${t.freezeAuthority},
+          is_honeypot = ${t.isHoneypot},
+          info_updated_at = now(),
+          updated_at = now()
+        where address = ${group[i]}`;
+      ok++;
+    }
+  }
+  log(`token info: ${ok} de ${pending.length} pendentes`);
+}
+
 /**
  * Mantém resolução total só nos últimos FULL_RESOLUTION_DAYS. Antes disso fica o
  * primeiro snapshot de cada pool em cada dia UTC (o snapshot inicial sempre sobrevive,
@@ -492,6 +539,7 @@ export async function collectOnce(
   const steps = [
     ["descoberta", discover],
     ["snapshots", snapshots],
+    ["token info", (s: postgres.Sql, a: OnchainApi, r: RunState, o: Required<CollectOptions>) => enrichTokens(s, a, r, o.log)],
   ] as const;
   let failedSteps = 0;
   for (const [name, step] of steps) {
@@ -533,6 +581,7 @@ export async function collectOnce(
   try {
     const [{ refresh_pool_metrics: n }] = await sql<{ refresh_pool_metrics: number }[]>`select refresh_pool_metrics()`;
     await sql`select refresh_drain_metrics()`;
+    await sql`select refresh_developer_metrics()`;
     opts.log(`métricas: ${n} pools atualizados`);
   } catch (e) {
     run.errors.push(`métricas: ${e instanceof Error ? e.message.slice(0, 200) : String(e)}`);

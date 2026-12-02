@@ -187,6 +187,36 @@ export function normalizeLiquidityEvent(r: JsonApiResource): NormalizedLiquidity
   };
 }
 
+export interface NormalizedTokenInfo {
+  address: string;
+  developerAddress: string | null;
+  developerHoldingPercentage: number | null;
+  gtScore: number | null;
+  holdersCount: number | null;
+  mintAuthority: string | null;
+  freezeAuthority: string | null;
+  isHoneypot: boolean | null;
+}
+
+/** Endpoint /tokens/{address}/info. "yes"/"no" viram booleanos; qualquer outra coisa vira null. */
+export function normalizeTokenInfo(r: JsonApiResource): NormalizedTokenInfo | null {
+  const a = obj(r.attributes);
+  const address = typeof a.address === "string" ? a.address : stripNetworkPrefix(r.id);
+  if (!address) return null;
+  const str = (v: unknown) => (typeof v === "string" && v.length ? v : null);
+  const yesNo = (v: unknown) => (v === "yes" || v === true ? true : v === "no" || v === false ? false : null);
+  return {
+    address,
+    developerAddress: str(a.developer_address),
+    developerHoldingPercentage: num(a.developer_holding_percentage),
+    gtScore: num(a.gt_score),
+    holdersCount: int(obj(a.holders).count),
+    mintAuthority: str(a.mint_authority),
+    freezeAuthority: str(a.freeze_authority),
+    isHoneypot: yesNo(a.is_honeypot),
+  };
+}
+
 /** Substitui endereços base58 por :addr para agregar o consumo por endpoint. */
 export function endpointTemplate(path: string): string {
   return path.replace(/[1-9A-HJ-NP-Za-km-z]{32,44}(,[1-9A-HJ-NP-Za-km-z]{32,44})*/g, ":addr");

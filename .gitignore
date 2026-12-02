@@ -9,3 +9,7 @@ coverage/
 .vercel
 probe-output/
 *.tsbuildinfo
+video/assets/
+video/audio/
+video/out/
+video/frames/

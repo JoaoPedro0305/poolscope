@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><link rel="stylesheet" href="card.css">
+<style>
+  .t { font-size: 30px; font-weight: 600; }
+  .s { font-size: 22px; color: #c3c2b7; margin-top: 10px; line-height: 1.4; }
+  .ep { position: absolute; left: 24px; right: 24px; height: 64px; border-radius: 8px; background: #1d1d1b;
+        display: flex; flex-direction: column; justify-content: center; padding: 0 16px; box-sizing: border-box; }
+  .ep .p { font-family: "IBM Plex Mono", Consolas, monospace; font-size: 20px; color: #f0efec; }
+  .ep .d { font-size: 17px; color: #898781; margin-top: 2px; }
+  .arrow { position: absolute; top: 560px; font-size: 40px; color: #898781; }
+</style>
+</head>
+<body>
+  <div class="abs" style="left:160px;top:130px;font-size:48px;font-weight:600">How PoolScope collects</div>
+  <div class="abs muted" style="left:160px;top:200px;font-size:26px">Every 10 minutes, from the first minute of each pool</div>
+
+  <!-- coordinates are fixed: the video build script draws callouts on these boxes -->
+  <div class="box" style="left:160px;top:380px;width:300px;height:380px;padding:28px">
+    <div class="t">Scheduler</div>
+    <div class="s">Supabase pg_cron<br>every 10 minutes<br><span class="mono" style="font-size:18px">workflow_dispatch</span></div>
+  </div>
+  <div class="arrow" style="left:478px">→</div>
+
+  <div class="box" style="left:530px;top:380px;width:300px;height:380px;padding:28px">
+    <div class="t">Collector</div>
+    <div class="s">GitHub Actions<br>TypeScript<br>400 req/min cap, retries, cache</div>
+  </div>
+  <div class="arrow" style="left:848px">→</div>
+
+  <div class="box" style="left:900px;top:380px;width:560px;height:380px;padding:28px">
+    <div class="t">CoinGecko on-chain API</div>
+    <div class="ep" style="top:100px"><div class="p">/onchain/pools/megafilter</div><div class="d">discover new pools</div></div>
+    <div class="ep" style="top:180px"><div class="p">/pools/multi + include_composition</div><div class="d">read 50 pools per call, with balances</div></div>
+    <div class="ep" style="top:260px"><div class="p">/pools/{address}/liquidity_events</div><div class="d">who took the money out</div></div>
+  </div>
+  <div class="arrow" style="left:1478px">→</div>
+
+  <div class="box" style="left:1530px;top:380px;width:230px;height:380px;padding:28px">
+    <div class="t">Postgres</div>
+    <div class="s">metrics and survival computed in SQL</div>
+  </div>
+
+  <div class="abs ink2" style="left:160px;top:830px;font-size:26px">
+    Liquidity = <span class="mono">SOL / USDC / USDT balance × price</span>, computed by PoolScope from each reading.
+  </div>
+</body>
+</html>
